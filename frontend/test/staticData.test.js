@@ -152,6 +152,7 @@ test('the opening case and protected cases ship with the site', () => {
   assert.ok(manifest.remoteBase, 'manifest 缺少 remoteBase');
   if (process.env.DEMO_DATA_DIR) {
     assert.match(manifest.remoteMirrorBase ?? '', /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/[a-f0-9]{40}\/$/);
+    assert.equal(manifest.remoteBase, manifest.remoteMirrorBase, 'Older bundles must also read GitHub first');
   }
   const cases = Object.entries(manifest.cases);
   assert.ok(cases.length > 0, 'manifest 里没有任何用例');
@@ -279,7 +280,7 @@ test('remote requests switch sources and reject mismatched mirror data', async (
     attempted.push(origin);
     if (origin === 'https://huggingface.co') {
       if (!allowOriginal) throw new TypeError('Failed to fetch');
-      return new Response(blobs.get(pathname.slice(new URL(manifest.remoteBase).pathname.length)));
+      return new Response(blobs.get(pathname.slice(new URL(manifest.remoteFallbackBase).pathname.length)));
     }
     assert.equal(origin, 'https://raw.githubusercontent.com');
     const path = pathname.slice(new URL(manifest.remoteMirrorBase).pathname.length);
@@ -303,9 +304,12 @@ test('remote requests switch sources and reject mismatched mirror data', async (
 
   const revision = 'a'.repeat(40);
   manifest.remoteMirrorBase = `https://raw.githubusercontent.com/lvad0522/CIO-RainCast/${revision}/`;
+  manifest.remoteBase = manifest.remoteMirrorBase;
+  const failoverHosts = new Set();
   const fromContentsApi = await apiWithFetch(async (input, init) => {
     const url = new URL(input, pageOrigin);
     if (url.origin === pageOrigin) return Response.json(manifest);
+    failoverHosts.add(url.hostname);
     if (url.origin !== 'https://api.github.com') throw new TypeError('Failed to fetch');
     assert.equal(url.searchParams.get('ref'), revision);
     assert.equal(init.headers.Accept, 'application/vnd.github.raw+json');
@@ -313,6 +317,18 @@ test('remote requests switch sources and reject mismatched mirror data', async (
     return new Response(blobs.get(url.pathname.slice('/repos/lvad0522/CIO-RainCast/contents/'.length)));
   });
   assert.deepEqual(await (await fromContentsApi(endpoint)).json(), grid);
+  assert.deepEqual([...failoverHosts], ['raw.githubusercontent.com', 'api.github.com']);
+
+  const lastResortHosts = new Set();
+  const fromUpstream = await apiWithFetch(async input => {
+    const url = new URL(input, pageOrigin);
+    if (url.origin === pageOrigin) return Response.json(manifest);
+    lastResortHosts.add(url.hostname);
+    if (url.origin !== 'https://huggingface.co') throw new TypeError('Failed to fetch');
+    return new Response(blobs.get(url.pathname.slice(new URL(manifest.remoteFallbackBase).pathname.length)));
+  });
+  assert.deepEqual(await (await fromUpstream(endpoint)).json(), grid);
+  assert.deepEqual([...lastResortHosts], ['raw.githubusercontent.com', 'api.github.com', 'huggingface.co']);
 });
 
 test('browser rebuild reproduces the baked backend responses exactly', () => {

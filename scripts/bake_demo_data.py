@@ -1103,7 +1103,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="仓库层输出目录")
     parser.add_argument("--remote-out", type=Path, default=DEFAULT_REMOTE_OUT, help="外置层输出目录")
     parser.add_argument("--remote-base", default=DEFAULT_REMOTE_BASE,
-                        help="外置层公开 URL（写进 manifest.remoteBase，须以 / 结尾）")
+                        help="上游数据公开 URL（须以 / 结尾）")
     parser.add_argument("--reuse-light", action="store_true",
                         help="复用 --out 里已烘焙的轻量层（文件齐全时不再请求 API）")
     parser.add_argument("--light-only", action="store_true", help="只烘仓库层")
@@ -1235,6 +1235,8 @@ def main() -> int:
         previous.get("remoteSha256", {}).get(path) == digest for path, digest in manifest["remoteSha256"].items()
     ):
         manifest["remoteMirrorBase"] = previous["remoteMirrorBase"]
+        manifest["remoteFallbackBase"] = args.remote_base
+        manifest["remoteBase"] = manifest["remoteMirrorBase"]
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"

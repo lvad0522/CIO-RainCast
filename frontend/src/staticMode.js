@@ -11,10 +11,9 @@
  *
  * - **Repository layer** (`demo-data/`, committed next to the site): the small
  *   JSON payloads baked verbatim, the shared CIO files and the CSV exports.
- * - **External layer** (a dataset host such as Hugging Face, referenced by
- *   `manifest.remoteBase`): the heavy binary payloads.  Manifest paths carrying
- *   the `remote:` prefix resolve against that base, everything else against
- *   `demo-data/`.  Every case in the manifest ships its full heavy layer.
+ * - **External layer** (the pinned data mirror at `manifest.remoteBase`): the
+ *   heavy binary payloads. Manifest paths carrying the `remote:` prefix use
+ *   the external layer, everything else resolves against `demo-data/`.
  *
  * Two response families:
  *
@@ -70,7 +69,6 @@ const NOT_AVAILABLE = 'This endpoint is not part of the static demo dataset.';
 const originalFetch = typeof window === 'undefined' ? null : window.fetch.bind(window);
 
 let manifestPromise = null;
-let preferMirror = true;
 
 /** True when this bundle was built for the static demo site. */
 export function isStaticMode() {
@@ -168,15 +166,19 @@ async function openAsset(manifest, path) {
   const mirror = checksum && manifest.remoteMirrorBase
     ? resolveAssetUrl({ remoteBase: manifest.remoteMirrorBase }, path, DATA_ROOT)
     : null;
-  const sources = !mirror ? [url] : preferMirror ? [mirror, url] : [url, mirror];
-  const contents = mirror && githubContentsUrl(mirror);
-  if (contents) sources.push(contents);
+  const primary = mirror || url;
+  const contents = checksum && githubContentsUrl(primary);
+  // Old manifests had the upstream in remoteBase and the pinned copy in remoteMirrorBase.
+  const upstream = manifest.remoteFallbackBase
+    ? resolveAssetUrl({ remoteBase: manifest.remoteFallbackBase }, path, DATA_ROOT)
+    : primary !== url ? url : null;
+  const sources = [...new Set([primary, contents, upstream].filter(Boolean))];
   const failures = [];
   for (const source of sources) {
     const useContentsApi = source === contents;
     const controller = new AbortController();
     const abort = () => controller.abort(new Error('Download timed out'));
-    let timeout = setTimeout(abort, source === url ? 8_000 : 15_000);
+    let timeout = setTimeout(abort, source === upstream ? 8_000 : 15_000);
     try {
       const response = await originalFetch(source, {
         signal: controller.signal,
@@ -192,8 +194,6 @@ async function openAsset(manifest, path) {
         const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
         if (hex !== checksum) throw new Error('SHA-256 mismatch');
       }
-      // Keep the rate-limited API as a last resort for the next file as well.
-      if (mirror && !useContentsApi) preferMirror = source === mirror;
       return decompressAsset(new Response(bytes), path);
     } catch (reason) {
       failures.push(`${new URL(source).hostname}: ${reason.message}`);

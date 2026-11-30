@@ -44,10 +44,11 @@ def main():
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     hashes = manifest["remoteSha256"]
+    upstream = manifest.get("remoteFallbackBase") or manifest["remoteBase"]
     if not hashes:
         raise ValueError("The demo manifest must contain remote asset hashes")
     with ThreadPoolExecutor(max_workers=12) as pool:
-        tasks = (pool.submit(mirror_file, manifest["remoteBase"], args.directory, name, expected)
+        tasks = (pool.submit(mirror_file, upstream, args.directory, name, expected)
                  for name, expected in hashes.items())
         # Submit all files before waiting so independent loads run in parallel.
         for index, task in enumerate(list(tasks), start=1):

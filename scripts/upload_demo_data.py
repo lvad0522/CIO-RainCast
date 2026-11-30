@@ -67,7 +67,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dry-run", action="store_true", help="只做清单核对与体积统计，不联网上传")
     parser.add_argument("--verify", action="store_true", help="上传后抽查线上 URL 是否可下载")
     parser.add_argument("--write-manifest", action="store_true",
-                        help="把 manifest.json 的 remoteBase 改成 --repo 对应的地址")
+                        help="把 manifest.json 的上游数据地址改成 --repo 对应的地址")
     return parser.parse_args()
 
 
@@ -186,15 +186,17 @@ def verify(repo: str, paths: list[str], folder: Path) -> None:
 def write_manifest(manifest_path: Path, repo: str) -> None:
     document = json.loads(manifest_path.read_text(encoding="utf-8"))
     wanted = remote_base(repo)
-    current = document.get("remoteBase")
+    mirror = document.get("remoteMirrorBase")
+    field = "remoteFallbackBase" if mirror and mirror == document.get("remoteBase") else "remoteBase"
+    current = document.get(field)
     if current == wanted:
-        print(f"[manifest] remoteBase 已是 {wanted}")
+        print(f"[manifest] {field} 已是 {wanted}")
         return
-    document["remoteBase"] = wanted
+    document[field] = wanted
     manifest_path.write_text(
         json.dumps(document, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
-    print(f"[manifest] remoteBase 更新：{current} → {wanted}")
+    print(f"[manifest] {field} 更新：{current} → {wanted}")
 
 
 def main() -> int:
