@@ -150,6 +150,13 @@ function decompressAsset(response, path) {
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
 }
 
+function githubContentsUrl(rawUrl) {
+  const match = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([a-f0-9]{40})\/(.+)$/.exec(rawUrl);
+  if (!match) return null;
+  const [, owner, repository, revision, asset] = match;
+  return `https://api.github.com/repos/${owner}/${repository}/contents/${asset}?ref=${revision}`;
+}
+
 async function openAsset(manifest, path) {
   const url = resolveAssetUrl(manifest, path, DATA_ROOT);
   if (!path.startsWith(REMOTE_PREFIX)) {
@@ -162,13 +169,19 @@ async function openAsset(manifest, path) {
     ? resolveAssetUrl({ remoteBase: manifest.remoteMirrorBase }, path, DATA_ROOT)
     : null;
   const sources = !mirror ? [url] : preferMirror ? [mirror, url] : [url, mirror];
+  const contents = mirror && githubContentsUrl(mirror);
+  if (contents) sources.push(contents);
   const failures = [];
   for (const source of sources) {
+    const useContentsApi = source === contents;
     const controller = new AbortController();
     const abort = () => controller.abort(new Error('Download timed out'));
-    let timeout = setTimeout(abort, 8_000);
+    let timeout = setTimeout(abort, source === url ? 8_000 : 15_000);
     try {
-      const response = await originalFetch(source, { signal: controller.signal });
+      const response = await originalFetch(source, {
+        signal: controller.signal,
+        headers: useContentsApi ? { Accept: 'application/vnd.github.raw+json' } : undefined,
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       // Read the whole file here so an interrupted download can use the other source.
       clearTimeout(timeout);
@@ -179,7 +192,8 @@ async function openAsset(manifest, path) {
         const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
         if (hex !== checksum) throw new Error('SHA-256 mismatch');
       }
-      if (mirror) preferMirror = source === mirror;
+      // Keep the rate-limited API as a last resort for the next file as well.
+      if (mirror && !useContentsApi) preferMirror = source === mirror;
       return decompressAsset(new Response(bytes), path);
     } catch (reason) {
       failures.push(`${new URL(source).hostname}: ${reason.message}`);

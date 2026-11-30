@@ -113,7 +113,7 @@ REMOTE_PREFIX = "remote:"
 # dataset host (the landing page must survive an unreachable external host).
 # Keep the previous landing case available at its existing bookmarked URL.
 DEFAULT_CASE = "2018-pre5"
-DEFAULT_INLINE_CASES = (DEFAULT_CASE, "2000-pre20")
+DEFAULT_INLINE_CASES = (DEFAULT_CASE, "2000-pre20", "2015-pre3", "2015-pre10", "2019-pre19")
 # Legacy heavy paths from the first bake; removed from the repository layer
 # once the payloads live on the remote host.
 LEGACY_REPO_DIRS = ("cases/{case}/arrays", "cases/{case}/frames")
@@ -1231,7 +1231,9 @@ def main() -> int:
         inline_landing_cases(repo, args.remote_out, inline_cases, manifest)
     verify_integrity(args.out, args.remote_out, manifest)
     manifest["remoteSha256"] = hash_remote_assets(args.remote_out, manifest)
-    if previous and previous.get("remoteMirrorBase") and previous.get("remoteSha256") == manifest["remoteSha256"]:
+    if previous and previous.get("remoteMirrorBase") and all(
+        previous.get("remoteSha256", {}).get(path) == digest for path, digest in manifest["remoteSha256"].items()
+    ):
         manifest["remoteMirrorBase"] = previous["remoteMirrorBase"]
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(

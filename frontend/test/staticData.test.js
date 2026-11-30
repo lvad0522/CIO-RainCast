@@ -146,7 +146,7 @@ function loadDemoData() {
   return { manifest, fixtures: manifest.testFixtures };
 }
 
-test('the actual opening case and the previous default ship with the site', () => {
+test('the opening case and protected cases ship with the site', () => {
   const { manifest, fixtures } = loadDemoData();
   assert.equal(manifest.version, 2, 'manifest 版本不是 2');
   assert.ok(manifest.remoteBase, 'manifest 缺少 remoteBase');
@@ -159,7 +159,7 @@ test('the actual opening case and the previous default ship with the site', () =
   const { predYear, leadTime } = initialCase();
   assert.equal(landing, `${predYear}-${leadTime}`, 'the opening case changed without updating the bake');
   assert.ok(cases.some(([caseId]) => caseId === landing), `默认用例 ${landing} 不在 manifest 里`);
-  const bundled = new Set([landing, '2000-pre20']);
+  const bundled = new Set([landing, '2000-pre20', '2015-pre3', '2015-pre10', '2019-pre19']);
   const remote = new Set();
   const heavyPaths = entry => [
     entry.arrays.predict2, entry.arrays.real2, entry.arrays.pearsonR,
@@ -181,6 +181,7 @@ test('the actual opening case and the previous default ship with the site', () =
       }
     }
   }
+  for (const caseId of bundled) assert.ok(manifest.cases[caseId], caseId);
   for (const path of Object.values(manifest.shared)) {
     assert.ok(!path.startsWith(REMOTE_PREFIX) && existsSync(join(dataDir, path)), path);
   }
@@ -202,7 +203,7 @@ async function apiWithFetch(fetch) {
   }
 }
 
-test('the opening case rebuilds rainfall and CIO with both external hosts blocked', async () => {
+test('the opening case and reported cases rebuild rainfall and CIO without an external host', async () => {
   const { manifest } = loadDemoData();
   const opened = new Set();
   const api = await apiWithFetch(input => {
@@ -211,31 +212,45 @@ test('the opening case rebuilds rainfall and CIO with both external hosts blocke
     assert.equal(origin, pageOrigin);
     return Promise.resolve(new Response(readFileSync(join(dataDir, pathname.slice(DATA_ROOT.length)))));
   });
-  const { predYear: year, leadTime: lead } = initialCase();
-  const entry = manifest.cases[manifest.defaultCase];
-  const [series, rainfall, projection] = await Promise.all([
-    api(`/api/grid?year=${year}&lead=${lead}&i=21&j=53`),
-    api(`/api/dataset/${year}/${lead.slice(3)}/${entry.fold}/preview?time_index=88`),
-    api(`/api/chain/jobs/${entry.jobId}/projection-preview?time_index=88`),
-  ]).then(responses => Promise.all(responses.map(response => response.json())));
-  assert.equal(series.pred.length, entry.steps);
-  assert.equal(rainfall.data.length, entry.rows);
-  assert.equal(projection.stages.length, 3);
+  for (const caseId of [manifest.defaultCase, '2015-pre3', '2015-pre10', '2019-pre19']) {
+    const [year, lead] = caseId.split('-');
+    const entry = manifest.cases[caseId];
+    const [series, rainfall, projection] = await Promise.all([
+      api(`/api/grid?year=${year}&lead=${lead}&i=21&j=53`),
+      api(`/api/dataset/${year}/${lead.slice(3)}/${entry.fold}/preview?time_index=88`),
+      api(`/api/chain/jobs/${entry.jobId}/projection-preview?time_index=88`),
+    ]).then(responses => Promise.all(responses.map(response => response.json())));
+    assert.equal(series.pred.length, entry.steps, caseId);
+    assert.equal(rainfall.data.length, entry.rows, caseId);
+    assert.equal(projection.stages.length, 3, caseId);
+  }
   assert.deepEqual([...opened], [pageOrigin]);
 });
 
-test('the pinned public mirror serves a complete external case', {
+test('the pinned public mirror serves a complete external case and the alternate API serves identical bytes', {
   skip: process.env.VERIFY_DEMO_MIRROR !== '1',
 }, async () => {
   const { manifest } = loadDemoData();
   const entry = manifest.cases['2018-pre6'];
   const paths = [...Object.values(entry.arrays), ...Object.values(entry.frames), entry.input];
-  await Promise.all(paths.map(async path => {
+  const sources = paths.map(path => {
     assert.ok(path.startsWith(REMOTE_PREFIX), path);
-    const url = resolveAssetUrl({ remoteBase: manifest.remoteMirrorBase }, path, DATA_ROOT);
+    return {
+      path,
+      url: resolveAssetUrl({ remoteBase: manifest.remoteMirrorBase }, path, DATA_ROOT),
+    };
+  });
+  const [owner, repo, revision] = new URL(manifest.remoteMirrorBase).pathname.split('/').slice(1);
+  const prediction = entry.arrays.predict2;
+  sources.push({
+    path: prediction,
+    url: `https://api.github.com/repos/${owner}/${repo}/contents/${prediction.slice(REMOTE_PREFIX.length)}?ref=${revision}`,
+    accept: 'application/vnd.github.raw+json',
+  });
+  await Promise.all(sources.map(async ({ path, url, accept }) => {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(30_000),
-      headers: { Origin: 'https://lvad0522.github.io' },
+      headers: { Origin: 'https://lvad0522.github.io', ...(accept ? { Accept: accept } : {}) },
     });
     assert.ok(response.ok, `${url}: HTTP ${response.status}`);
     assert.equal(response.headers.get('access-control-allow-origin'), '*');
@@ -285,6 +300,19 @@ test('remote requests switch sources and reject mismatched mirror data', async (
     return new Response(blobs.get(pathname.slice(new URL(manifest.remoteMirrorBase).pathname.length)));
   });
   assert.deepEqual(await (await fromMirror(endpoint)).json(), grid);
+
+  const revision = 'a'.repeat(40);
+  manifest.remoteMirrorBase = `https://raw.githubusercontent.com/lvad0522/CIO-RainCast/${revision}/`;
+  const fromContentsApi = await apiWithFetch(async (input, init) => {
+    const url = new URL(input, pageOrigin);
+    if (url.origin === pageOrigin) return Response.json(manifest);
+    if (url.origin !== 'https://api.github.com') throw new TypeError('Failed to fetch');
+    assert.equal(url.searchParams.get('ref'), revision);
+    assert.equal(init.headers.Accept, 'application/vnd.github.raw+json');
+    assert.ok(url.pathname.startsWith('/repos/lvad0522/CIO-RainCast/contents/'));
+    return new Response(blobs.get(url.pathname.slice('/repos/lvad0522/CIO-RainCast/contents/'.length)));
+  });
+  assert.deepEqual(await (await fromContentsApi(endpoint)).json(), grid);
 });
 
 test('browser rebuild reproduces the baked backend responses exactly', () => {
