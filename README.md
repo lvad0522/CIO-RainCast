@@ -4,7 +4,7 @@
 
 CIO-RainCast connects Central Indian Ocean (CIO) projection diagnostics to machine-learning rainfall forecasts. Users can explore the U850 input fields, projected CIO series, normalized inputs, spatial forecast skill, and prediction–observation differences for a selected year and forecast lead.
 
-**Live demo:** <https://lvad0522.github.io/CIO-RainCast/> — a static build with all 400 year × lead combinations pre-baked. The opening case (2018, 5-day lead) and four additional cases ship with the site. Other cases use the verified GitHub copy with automatic fallback to Hugging Face and the GitHub Contents API. See [Static demo site](docs/deployment.md#static-demo-site).
+**Live demo:** <https://lvad0522.github.io/CIO-RainCast/> — a static build with all 400 year × lead combinations pre-baked. The opening case (2018, 5-day lead) and five additional cases ship with the site. Other cases use the verified GitHub copy with automatic fallback to Hugging Face and the GitHub Contents API. See [Static demo site](docs/deployment.md#static-demo-site).
 
 **Loading time:** Some rainfall and U850 panels fetch large files on demand. Loading time depends on your connection.
 

@@ -159,7 +159,7 @@ test('the opening case and protected cases ship with the site', () => {
   const { predYear, leadTime } = initialCase();
   assert.equal(landing, `${predYear}-${leadTime}`, 'the opening case changed without updating the bake');
   assert.ok(cases.some(([caseId]) => caseId === landing), `默认用例 ${landing} 不在 manifest 里`);
-  const bundled = new Set([landing, '2000-pre20', '2015-pre3', '2015-pre10', '2019-pre19']);
+  const bundled = new Set([landing, '2000-pre20', '2012-pre2', '2015-pre3', '2015-pre10', '2019-pre19']);
   const remote = new Set();
   const heavyPaths = entry => [
     entry.arrays.predict2, entry.arrays.real2, entry.arrays.pearsonR,
@@ -212,7 +212,7 @@ test('the opening case and reported cases rebuild rainfall and CIO without an ex
     assert.equal(origin, pageOrigin);
     return Promise.resolve(new Response(readFileSync(join(dataDir, pathname.slice(DATA_ROOT.length)))));
   });
-  for (const caseId of [manifest.defaultCase, '2015-pre3', '2015-pre10', '2019-pre19']) {
+  for (const caseId of [manifest.defaultCase, '2012-pre2', '2015-pre3', '2015-pre10', '2019-pre19']) {
     const [year, lead] = caseId.split('-');
     const entry = manifest.cases[caseId];
     const [series, rainfall, projection] = await Promise.all([

@@ -113,7 +113,7 @@ REMOTE_PREFIX = "remote:"
 # dataset host (the landing page must survive an unreachable external host).
 # Keep the previous landing case available at its existing bookmarked URL.
 DEFAULT_CASE = "2018-pre5"
-DEFAULT_INLINE_CASES = (DEFAULT_CASE, "2000-pre20", "2015-pre3", "2015-pre10", "2019-pre19")
+DEFAULT_INLINE_CASES = (DEFAULT_CASE, "2000-pre20", "2012-pre2", "2015-pre3", "2015-pre10", "2019-pre19")
 # Legacy heavy paths from the first bake; removed from the repository layer
 # once the payloads live on the remote host.
 LEGACY_REPO_DIRS = ("cases/{case}/arrays", "cases/{case}/frames")

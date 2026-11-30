@@ -52,16 +52,16 @@ The script replays the requests the interface makes against the real backend thr
 
 | Layer | Where | Contents | Size |
 | --- | --- | --- | --- |
-| Repository layer | `frontend/public/demo-data/` (committed) | `manifest.json`, lightweight responses for **all 400** year × lead combinations, shared CIO files, test fixtures, the five full cases listed below, and the shared projection weights | ~124 MB |
+| Repository layer | `frontend/public/demo-data/` (committed) | `manifest.json`, lightweight responses for **all 400** year × lead combinations, shared CIO files, test fixtures, the six full cases listed below, and the shared projection weights | ~134 MB |
 | External layer | `--remote-out` (default `tmp/demo-data-remote/`, **not** committed) | the remaining heavy binaries: per-case prediction/observation float32 arrays, the per-case daily projection bundle, and the shared per-year U850 input pools | ~2.0 GB |
 
-The site serves the opening case (2018 / 5 days), 2000 / 20 days, 2015 / 3 days, 2015 / 10 days, and 2019 / 19 days from its own origin. For the other cases, the browser reads `remote:` paths from the GitHub data revision pinned in `manifest.remoteMirrorBase`. It tries `manifest.remoteBase` and then the GitHub Contents API on failure. The API serves the same pinned copy and has an anonymous request quota, so it is reserved for failover. External downloads must match the SHA-256 recorded by the bake. The Pages workflow tests that the opening case and the three reported cases load without external requests.
+The site serves the opening case (2018 / 5 days), 2000 / 20 days, 2012 / 2 days, 2015 / 3 days, 2015 / 10 days, and 2019 / 19 days from its own origin. For the other cases, the browser reads `remote:` paths from the GitHub data revision pinned in `manifest.remoteMirrorBase`. It tries `manifest.remoteBase` and then the GitHub Contents API on failure. The API serves the same pinned copy and has an anonymous request quota, so it is reserved for failover. External downloads must match the SHA-256 recorded by the bake. The Pages workflow tests that the opening case and the reported cases load without external requests.
 
 The **Publish demo data mirror** workflow checks every file against `manifest.remoteSha256` before pushing it to the repository's `demo-data-v2` branch. For a new dataset, publish the Hugging Face files and commit the matching manifest. Run the mirror workflow, then put the GitHub Raw URL from its summary into `remoteMirrorBase`. Before deploying, Pages downloads a full external case from the pinned mirror and verifies the bytes and CORS header. A bake keeps the existing mirror URL only when the remote checksums are unchanged. For a lightweight clone, use `git clone --single-branch --branch main`.
 
 Before writing the heavy layer the bake verifies its pooling assumptions across every case (the U850 input field of a given calendar day must be byte-identical between cases; the projection weights must be identical everywhere) and refuses to continue otherwise. It ends with a self-check: sampled API responses are compared field by field against the client-side rebuild formulas in `frontend/src/utils/staticRebuild.js` — the same formulas `frontend/test/staticData.test.js` replays from the baked fixtures. A failing self-check fails the bake.
 
-Useful flags: `--out <dir>`, `--remote-out <dir>`, `--remote-base <url>` (default `https://huggingface.co/datasets/Anthony1919826/CIO-RainCast-demo-data/resolve/main/`), `--inline-cases <list>` (defaults to the five cases above), `--reuse-light` (keep the committed layer and only rebuild the heavy layer), `--limit 1` (smoke test), `--light-only`, `--heavy-only`, `--frame-precision f64`, `--cleanup-legacy`.
+Useful flags: `--out <dir>`, `--remote-out <dir>`, `--remote-base <url>` (default `https://huggingface.co/datasets/Anthony1919826/CIO-RainCast-demo-data/resolve/main/`), `--inline-cases <list>` (defaults to the six cases above), `--reuse-light` (keep the committed layer and only rebuild the heavy layer), `--limit 1` (smoke test), `--light-only`, `--heavy-only`, `--frame-precision f64`, `--cleanup-legacy`.
 
 ### Publish the external layer
 
@@ -127,7 +127,7 @@ The shim answers `/api/*` requests inside the browser. In the network panel, the
 
 `.github/workflows/pages.yml` builds with `VITE_STATIC_MODE=1` and publishes `frontend/dist` on every push to `main` (or a manual run). One-time repository setting: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then served at `https://<owner>.github.io/CIO-RainCast/`; the frontend uses a relative Vite `base`, so no path configuration is required.
 
-Commit the baked `frontend/public/demo-data/` layer, including the five bundled cases and the shared weights. Upload the heavy layer first when the bake changes so that its bytes match the hashes in the new manifest when Pages deploys.
+Commit the baked `frontend/public/demo-data/` layer, including the six bundled cases and the shared weights. Upload the heavy layer first when the bake changes so that its bytes match the hashes in the new manifest when Pages deploys.
 
 ## Backend configuration
 
