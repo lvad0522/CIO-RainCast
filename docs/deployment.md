@@ -52,7 +52,7 @@ The script replays the requests the interface makes against the real backend thr
 
 | Layer | Where | Contents | Size |
 | --- | --- | --- | --- |
-| Repository layer | `frontend/public/demo-data/` (committed) | `manifest.json`, lightweight responses for **all 400** year × lead combinations, shared CIO files, test fixtures, full payloads for 2018 / 5 days and 2000 / 20 days, and the shared projection weights | ~96 MB |
+| Repository layer | `frontend/public/demo-data/` (committed) | `manifest.json`, lightweight responses for **all 400** year × lead combinations, shared CIO files, test fixtures, the five full cases listed below, and the shared projection weights | ~124 MB |
 | External layer | `--remote-out` (default `tmp/demo-data-remote/`, **not** committed) | the remaining heavy binaries: per-case prediction/observation float32 arrays, the per-case daily projection bundle, and the shared per-year U850 input pools | ~2.0 GB |
 
 The site serves the opening case (2018 / 5 days), 2000 / 20 days, 2015 / 3 days, 2015 / 10 days, and 2019 / 19 days from its own origin. For the other cases, the browser reads `remote:` paths from the GitHub data revision pinned in `manifest.remoteMirrorBase`. It tries `manifest.remoteBase` and then the GitHub Contents API on failure. The API serves the same pinned copy and has an anonymous request quota, so it is reserved for failover. External downloads must match the SHA-256 recorded by the bake. The Pages workflow tests that the opening case and the three reported cases load without external requests.
@@ -75,7 +75,7 @@ python scripts/upload_demo_data.py            # upload (resumable; re-run to con
 python scripts/upload_demo_data.py --verify   # download a sample back over HTTPS
 ```
 
-Uploading is a one-time step per data change. `--proxy http://127.0.0.1:10808` is available when huggingface.co needs a local proxy; such runs also set `HF_HUB_DISABLE_XET=1`, because through a local proxy the hf-xet transfer path was observed to stall (a 2 GB layer moved a few kilobytes in under an hour) while the classic requests-based path sustained roughly a megabyte per second — set `HF_HUB_DISABLE_XET=0` to override. If the dataset repository lives under another account or name, pass `--repo <owner>/<name> --write-manifest` so `manifest.json` points at it (or re-bake with `--remote-base`). Note that the dataset host is reached from the visitor's browser: a viewer who cannot reach huggingface.co still gets the opening case in full (it ships with the site), while the cases that need the host show its lightweight layer plus a readable "dataset host unreachable" error — never a blank page.
+Uploading is a one-time step per data change. `--proxy http://127.0.0.1:10808` is available when huggingface.co needs a local proxy; such runs also set `HF_HUB_DISABLE_XET=1`, because through a local proxy the hf-xet transfer path was observed to stall (a 2 GB layer moved a few kilobytes in under an hour) while the classic requests-based path sustained roughly a megabyte per second — set `HF_HUB_DISABLE_XET=0` to override. If the dataset repository lives under another account or name, pass `--repo <owner>/<name> --write-manifest` so `manifest.json` points at it (or re-bake with `--remote-base`).
 
 ### Build and preview
 
@@ -115,21 +115,19 @@ cd /tmp && python -m http.server 8010
 
 Open the URL above with the browser's network panel visible and walk through the interface:
 
-1. the intro animation finishes (or is skipped) and the default case (2000, 20-day lead) renders sections 01–03;
+1. the intro animation finishes (or is skipped) and the default case (2018, 5-day lead) renders sections 01–03;
 2. the projection-date slider moves the day and the summary numbers follow it;
 3. clicking a grid point in section 03 updates the time-series label and correlation;
 4. the evaluation panel switches between Prediction / Observation / Error and downloads the focus-region CSV;
 5. switching to another year and lead re-renders without an error banner.
 
-Two things should hold on the wire: no request goes to `/api/*` (the shim answers every one of them inside the page), and the heavy payloads for the opening case come from the site itself while the other cases' come from the dataset host named in `manifest.remoteBase`; the small JSON, the shared CIO files and the CSV exports always come from the site. `npm test` additionally replays the baked fixtures through the rebuild formulas, so a drift between the bake and the browser-side math fails the test suite rather than silently changing the numbers on the site.
-
-The opening case is deliberately independent of the dataset host: with huggingface.co unreachable it still renders sections 01–03 in full (daily frames, grid-point series, evaluation panel); only the cases that need the host fall back to their lightweight layer plus the error note. `frontend/test/staticData.test.js` pins that property (it also pins the volume policy: every other case must stay on the host and out of the commit), and `--inline-cases` decides which cases the repository layer carries.
+The shim answers `/api/*` requests inside the browser. In the network panel, the bundled cases should read all data from the site. Other cases should fetch the heavy files from GitHub Raw under normal conditions. To test failover, block the Raw and Hugging Face domains and verify that an external case loads through the Contents API. `npm test` also replays the baked fixtures through the browser rebuild formulas.
 
 ### GitHub Pages deployment
 
 `.github/workflows/pages.yml` builds with `VITE_STATIC_MODE=1` and publishes `frontend/dist` on every push to `main` (or a manual run). One-time repository setting: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then served at `https://<owner>.github.io/CIO-RainCast/`; the frontend uses a relative Vite `base`, so no path configuration is required.
 
-Commit the baked `frontend/public/demo-data/` layer, including the two bundled cases and the shared weights. Upload the heavy layer first when the bake changes so that its bytes match the hashes in the new manifest when Pages deploys.
+Commit the baked `frontend/public/demo-data/` layer, including the five bundled cases and the shared weights. Upload the heavy layer first when the bake changes so that its bytes match the hashes in the new manifest when Pages deploys.
 
 ## Backend configuration
 
