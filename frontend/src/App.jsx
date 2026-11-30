@@ -18,6 +18,7 @@ const API_BASE = import.meta.env.VITE_DATA_API_BASE || import.meta.env.VITE_API_
 const defaults = initialCase(window.location.search);
 // 2026-10-15 按 PM 要求：初始「Selected grid · rainfall time series」取 113.25°E, 25.25°N（行 21 / 列 53）。
 const DEFAULT_GRID = { i: 21, j: 53 };
+const RUN_GRID = { i: 40, j: 50 };
 // 2026-10-15 按 PM 要求：区域时序卡沿用与 reference EOF1 卡同款的开关，暂时隐藏；恢复时置 true。
 const SHOW_REGIONAL_MODEL_COMPARISON = false;
 
@@ -76,7 +77,7 @@ export default function App() {
         ...(gridSeries.status === 'fulfilled' ? { timeSeries: gridSeries.value } : {}),
       });
       setSelectedFold(rain.value.table?.[0]?.experiment);
-      setGrid(DEFAULT_GRID);
+      setGrid(gridSeries.status === 'fulfilled' ? DEFAULT_GRID : RUN_GRID);
     }
     if (cio.status === 'fulfilled') setJob(cio.value);
     const failures = settled.filter(item => item.status === 'rejected').map(item => item.reason.message);
@@ -95,13 +96,15 @@ export default function App() {
     gridRequests.current?.abort();
     const controller = new AbortController();
     gridRequests.current = controller;
-    setGrid({ i, j });
     try {
       const query = new URLSearchParams({ i, j, region: 'eastasia', year: results.year, lead: results.lead });
       const series = await read(`/api/grid?${query}`, controller.signal);
-      if (!controller.signal.aborted) setResults(previous => ({ ...previous, timeSeries: series }));
+      if (!controller.signal.aborted) {
+        setGrid({ i, j });
+        setResults(previous => ({ ...previous, timeSeries: series }));
+      }
     } catch (reason) {
-      if (reason.name !== 'AbortError') setError(reason.message);
+      if (!controller.signal.aborted) setError(reason.message);
     }
   }, [results]);
 

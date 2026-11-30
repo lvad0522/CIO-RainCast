@@ -10,7 +10,7 @@ and writes two destinations:
   JSON (run summary, CIO series/completeness/spectrum, model comparison,
   focus-region cards + CSV) plus the shared CIO reference.  Committed to the
   demo repository: the site must load with no backend and no external host.
-  The landing case (``--inline-cases``, default ``2000-pre20``) additionally
+  The landing case (included in ``--inline-cases``) additionally
   keeps its heavy payload here — including the projection weights every daily
   frame needs — so the page a visitor opens first is complete even when the
   dataset host is unreachable.
@@ -80,6 +80,7 @@ from __future__ import annotations
 import argparse
 import base64
 import gzip
+import hashlib
 import json
 import os
 import random
@@ -110,9 +111,9 @@ PROJ_STEPS = 112
 REMOTE_PREFIX = "remote:"
 # Cases whose heavy payload is copied into the repository layer instead of the
 # dataset host (the landing page must survive an unreachable external host).
-# ~10 MB for the default case, shared weights included; pass `--inline-cases ""`
-# to disable.
-DEFAULT_INLINE_CASES = ("2000-pre20",)
+# Keep the previous landing case available at its existing bookmarked URL.
+DEFAULT_CASE = "2018-pre5"
+DEFAULT_INLINE_CASES = (DEFAULT_CASE, "2000-pre20")
 # Legacy heavy paths from the first bake; removed from the repository layer
 # once the payloads live on the remote host.
 LEGACY_REPO_DIRS = ("cases/{case}/arrays", "cases/{case}/frames")
@@ -120,7 +121,8 @@ LEGACY_REPO_DIRS = ("cases/{case}/arrays", "cases/{case}/frames")
 # Cases whose written remote payload is re-read and compared field-by-field
 # against live API responses (the browser rebuild path, end to end).
 DEFAULT_PARITY_CASES = (
-    "2000-pre20",  # 网站默认组合
+    "2000-pre20",
+    DEFAULT_CASE,
     "2000-pre1",
     "2003-pre3",
     "2009-pre2",
@@ -1071,6 +1073,14 @@ def _iter_remote_paths(entry: dict):
         yield entry["input"][len(REMOTE_PREFIX):]
 
 
+def hash_remote_assets(remote_dir: Path, manifest: dict) -> dict[str, str]:
+    paths = {path for entry in manifest["cases"].values() for path in _iter_remote_paths(entry)}
+    paths.update(value[len(REMOTE_PREFIX):] for value in manifest["shared"].values()
+                 if isinstance(value, str) and value.startswith(REMOTE_PREFIX))
+    return {path: hashlib.sha256((remote_dir / path).read_bytes()).hexdigest()
+            for path in sorted(paths)}
+
+
 def fixture_paths_present(fixtures: dict, out_dir: Path) -> bool:
     """True when every file a (reused) ``testFixtures`` block points at is on disk."""
     paths = [fixtures.get(key) for key in ("parity", "projection")]
@@ -1150,7 +1160,7 @@ def main() -> int:
             "family": real_data_mod.DATA_FAMILY,
             "displayMode": real_data_mod.DISPLAY_MODE,
             "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-            "defaultCase": "2000-pre20",
+            "defaultCase": DEFAULT_CASE,
             "grid": {"rows": ARRAY_SHAPE[0], "cols": ARRAY_SHAPE[1], "steps": ARRAY_SHAPE[2]},
             "projection": {
                 "rows": PROJ_SHAPE[0], "cols": PROJ_SHAPE[1], "steps": PROJ_STEPS,
@@ -1219,11 +1229,12 @@ def main() -> int:
     inline_cases = [item.strip() for item in args.inline_cases.split(",") if item.strip()]
     if inline_cases:
         inline_landing_cases(repo, args.remote_out, inline_cases, manifest)
+    verify_integrity(args.out, args.remote_out, manifest)
+    manifest["remoteSha256"] = hash_remote_assets(args.remote_out, manifest)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
-    verify_integrity(args.out, args.remote_out, manifest)
     if args.cleanup_legacy:
         cleanup_legacy_repo_heavy(args.out, manifest)
     print()

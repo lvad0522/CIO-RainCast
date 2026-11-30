@@ -52,14 +52,14 @@ The script replays the requests the interface makes against the real backend thr
 
 | Layer | Where | Contents | Size |
 | --- | --- | --- | --- |
-| Repository layer | `frontend/public/demo-data/` (committed) | `manifest.json`, every lightweight response (run summary, CIO panels, model comparison, focus-region cards and CSV) for **all 400** year × lead combinations, the shared CIO files, the test fixtures, and the opening case's heavy payload (2000, 20-day lead: arrays, daily frames, input pool) with the projection weights every frame needs | ~86 MB |
+| Repository layer | `frontend/public/demo-data/` (committed) | `manifest.json`, lightweight responses for **all 400** year × lead combinations, shared CIO files, test fixtures, full payloads for 2018 / 5 days and 2000 / 20 days, and the shared projection weights | ~96 MB |
 | External layer | `--remote-out` (default `tmp/demo-data-remote/`, **not** committed) | the remaining heavy binaries: per-case prediction/observation float32 arrays, the per-case daily projection bundle, and the shared per-year U850 input pools | ~2.0 GB |
 
-Manifest paths that live in the external layer carry a `remote:` prefix; the frontend resolves them against `manifest.remoteBase`, everything else against `demo-data/`. Every case in the manifest ships the full heavy layer, so the whole year × lead grid has daily playback, grid-point series, and the evaluation panel. The opening case (`--inline-cases`, default `2000-pre20`) is deliberately served by the repository layer instead, so the page a visitor lands on is complete even when the dataset host is unreachable; `--inline-cases ""` disables the pass (nothing new is inlined — it does not un-inline what an earlier bake already copied).
+The site serves the opening case (2018 / 5 days) and the previous default (2000 / 20 days) from its own origin. For the other cases, the browser reads `remote:` paths from `manifest.remoteBase`. If a Hugging Face download fails, it tries `hf-mirror.com` and verifies the downloaded bytes against the SHA-256 hashes recorded by the bake. Other cases can still lose daily playback and grid-point series if both sources are unavailable. Before publishing, the Pages workflow tests the built data with external requests blocked and checks that the default selected by the frontend is the case bundled by the bake.
 
 Before writing the heavy layer the bake verifies its pooling assumptions across every case (the U850 input field of a given calendar day must be byte-identical between cases; the projection weights must be identical everywhere) and refuses to continue otherwise. It ends with a self-check: sampled API responses are compared field by field against the client-side rebuild formulas in `frontend/src/utils/staticRebuild.js` — the same formulas `frontend/test/staticData.test.js` replays from the baked fixtures. A failing self-check fails the bake.
 
-Useful flags: `--out <dir>`, `--remote-out <dir>`, `--remote-base <url>` (default `https://huggingface.co/datasets/Anthony1919826/CIO-RainCast-demo-data/resolve/main/`), `--inline-cases <list>` (cases whose heavy payload is committed with the site; default `2000-pre20`), `--reuse-light` (keep the committed layer and only rebuild the heavy layer), `--limit 1` (smoke test), `--light-only`, `--heavy-only`, `--frame-precision f64`, `--cleanup-legacy`.
+Useful flags: `--out <dir>`, `--remote-out <dir>`, `--remote-base <url>` (default `https://huggingface.co/datasets/Anthony1919826/CIO-RainCast-demo-data/resolve/main/`), `--inline-cases <list>` (defaults to `2018-pre5,2000-pre20`), `--reuse-light` (keep the committed layer and only rebuild the heavy layer), `--limit 1` (smoke test), `--light-only`, `--heavy-only`, `--frame-precision f64`, `--cleanup-legacy`.
 
 ### Publish the external layer
 
@@ -127,7 +127,7 @@ The opening case is deliberately independent of the dataset host: with huggingfa
 
 `.github/workflows/pages.yml` builds with `VITE_STATIC_MODE=1` and publishes `frontend/dist` on every push to `main` (or a manual run). One-time repository setting: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then served at `https://<owner>.github.io/CIO-RainCast/`; the frontend uses a relative Vite `base`, so no path configuration is required.
 
-The baked lightweight files under `frontend/public/demo-data/` are committed to the repository as frontend demo assets — the single exception to the "large scientific assets stay out of Git" rule in [Repository organization](repository-design.md). That commit also carries the opening case's heavy payload and the shared projection weights (~9 MB), because the first page a visitor sees must not depend on an external host. The rest of the heavy layer stays out of Git exactly like the datasets and checkpoints; it is published as a separate Hugging Face dataset. After changing the bake, re-run the bake, commit the repository layer, and re-upload the heavy layer.
+Commit the baked `frontend/public/demo-data/` layer, including the two bundled cases and the shared weights. Upload the heavy layer first when the bake changes so that its bytes match the hashes in the new manifest when Pages deploys.
 
 ## Backend configuration
 

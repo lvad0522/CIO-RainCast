@@ -47,6 +47,7 @@ import {
   decodeInputPool,
   float32Payload,
   float64Payload,
+  REMOTE_PREFIX,
   resolveAssetUrl,
 } from './utils/staticRebuild.js';
 
@@ -69,6 +70,7 @@ const NOT_AVAILABLE = 'This endpoint is not part of the static demo dataset.';
 const originalFetch = typeof window === 'undefined' ? null : window.fetch.bind(window);
 
 let manifestPromise = null;
+let preferMirror = false;
 
 /** True when this bundle was built for the static demo site. */
 export function isStaticMode() {
@@ -115,9 +117,12 @@ export async function staticAssetUrl(url) {
 
 export async function loadManifest() {
   if (!manifestPromise) {
-    manifestPromise = originalFetch(`${DATA_ROOT}manifest.json`).then(response => {
+    manifestPromise = originalFetch(`${DATA_ROOT}manifest.json`, { cache: 'no-cache' }).then(response => {
       if (!response.ok) throw new Error(`Static demo manifest is missing (${response.status})`);
       return response.json();
+    }).catch(error => {
+      manifestPromise = null;
+      throw error;
     });
   }
   return manifestPromise;
@@ -140,34 +145,49 @@ function missing(detail) {
   return jsonResponse({ detail }, 404);
 }
 
-/** `remote:cases/...` → the dataset host; anything else → this site. */
-function assetUrl(manifest, path) {
-  return resolveAssetUrl(manifest, path, DATA_ROOT);
-}
-
-function unreachable(url, reason) {
-  return new Error(
-    `Cannot reach the static demo dataset host (${reason?.message || 'network error'}): ${url}`
-    + ' — the heavy demo files live outside the site; check the connection, or fix "remoteBase" in demo-data/manifest.json.',
-  );
-}
-
-/**
- * Open a baked asset, transparently un-gzipping `*.gz` names.
- * Returns null when the host answered but the file is not there (404), and
- * throws a readable error when the host itself is unreachable.
- */
-async function openAsset(manifest, path) {
-  const url = assetUrl(manifest, path);
-  let response;
-  try {
-    response = await originalFetch(url);
-  } catch (reason) {
-    throw unreachable(url, reason);
-  }
-  if (!response.ok) return null;
+function decompressAsset(response, path) {
   if (!path.endsWith('.gz')) return response;
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
+}
+
+async function openAsset(manifest, path) {
+  const url = resolveAssetUrl(manifest, path, DATA_ROOT);
+  if (!path.startsWith(REMOTE_PREFIX)) {
+    const response = await originalFetch(url);
+    return response.ok ? decompressAsset(response, path) : null;
+  }
+
+  const checksum = manifest.remoteSha256?.[path.slice(REMOTE_PREFIX.length)];
+  const mirror = checksum && url.startsWith('https://huggingface.co/datasets/')
+    ? url.replace('https://huggingface.co/', 'https://hf-mirror.com/')
+    : null;
+  const sources = !mirror ? [url] : preferMirror ? [mirror, url] : [url, mirror];
+  const failures = [];
+  for (const source of sources) {
+    const controller = new AbortController();
+    const abort = () => controller.abort(new Error('Download timed out'));
+    let timeout = setTimeout(abort, 8_000);
+    try {
+      const response = await originalFetch(source, { signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      // Read the whole file here so an interrupted download can use the other source.
+      clearTimeout(timeout);
+      timeout = setTimeout(abort, 45_000);
+      const bytes = await response.arrayBuffer();
+      if (checksum) {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+        if (hex !== checksum) throw new Error('SHA-256 mismatch');
+      }
+      if (mirror) preferMirror = source === mirror;
+      return decompressAsset(new Response(bytes), path);
+    } catch (reason) {
+      failures.push(`${new URL(source).hostname}: ${reason.message}`);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  throw new Error(`Some files for this case are temporarily unavailable (${failures.join('; ')}). Retry or open the default case.`);
 }
 
 async function readBakedFile(manifest, path, contentType) {

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { initialCase } from '../src/utils/caseSelection.js';
 import {
   buildFieldFrame,
   buildGridResponse,
@@ -17,7 +19,7 @@ import {
 } from '../src/utils/staticRebuild.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dataDir = join(here, '..', 'public', 'demo-data');
+const dataDir = process.env.DEMO_DATA_DIR || join(here, '..', 'public', 'demo-data');
 const DATA_ROOT = '/demo-data/';
 
 // ── formula unit tests (no data files needed) ───────────────────────────────
@@ -144,14 +146,18 @@ function loadDemoData() {
   return { manifest, fixtures: manifest.testFixtures };
 }
 
-test('the default case ships in the repository layer, every other case through the external host', () => {
+test('the actual opening case and the previous default ship with the site', () => {
   const { manifest, fixtures } = loadDemoData();
   assert.equal(manifest.version, 2, 'manifest 版本不是 2');
   assert.ok(manifest.remoteBase, 'manifest 缺少 remoteBase');
   const cases = Object.entries(manifest.cases);
   assert.ok(cases.length > 0, 'manifest 里没有任何用例');
   const landing = manifest.defaultCase;
+  const { predYear, leadTime } = initialCase();
+  assert.equal(landing, `${predYear}-${leadTime}`, 'the opening case changed without updating the bake');
   assert.ok(cases.some(([caseId]) => caseId === landing), `默认用例 ${landing} 不在 manifest 里`);
+  const bundled = new Set([landing, '2000-pre20']);
+  const remote = new Set();
   const heavyPaths = entry => [
     entry.arrays.predict2, entry.arrays.real2, entry.arrays.pearsonR,
     entry.frames.index, entry.frames.bundle, entry.input,
@@ -159,28 +165,86 @@ test('the default case ships in the repository layer, every other case through t
   for (const [caseId, entry] of cases) {
     assert.ok(entry.full, `${caseId}: 不是完整层用例`);
     const paths = heavyPaths(entry);
-    if (caseId === landing) {
+    if (bundled.has(caseId)) {
       // 访客打开的第一页必须自带全套数据：数据集宿主不可达时它仍要完整渲染。
       for (const path of paths) {
-        assert.ok(!path.startsWith(REMOTE_PREFIX), `${landing}: ${path} 仍走外置层`);
-        assert.ok(existsSync(join(dataDir, path)), `${landing}: ${path} 不在仓库层`);
+        assert.ok(!path.startsWith(REMOTE_PREFIX), `${caseId}: ${path} 仍走外置层`);
+        assert.ok(existsSync(join(dataDir, path)), `${caseId}: ${path} 不在仓库层`);
       }
-      assert.ok(
-        !String(manifest.shared.weights).startsWith(REMOTE_PREFIX)
-          && existsSync(join(dataDir, manifest.shared.weights)),
-        'shared.weights 必须随落地页进仓库层（每帧投影都要用）',
-      );
     } else {
       for (const path of paths) {
         assert.ok(path.startsWith(REMOTE_PREFIX), `${caseId}: ${path} 没有走外置层`);
-        assert.ok(
-          !existsSync(join(dataDir, path)),
-          `${caseId}: ${path} 不该出现在仓库层（体积会失控）`,
-        );
+        remote.add(path.slice(REMOTE_PREFIX.length));
       }
     }
   }
+  for (const path of Object.values(manifest.shared)) {
+    assert.ok(!path.startsWith(REMOTE_PREFIX) && existsSync(join(dataDir, path)), path);
+  }
+  assert.deepEqual(Object.keys(manifest.remoteSha256).sort(), [...remote].sort());
+  for (const hash of Object.values(manifest.remoteSha256)) assert.match(hash, /^[a-f0-9]{64}$/);
   assert.ok(fixtures?.parity && fixtures?.projection && fixtures?.arrays, '测试夹具不完整');
+});
+
+const pageOrigin = 'https://demo.example';
+let fetchHarnessId = 0;
+
+async function apiWithFetch(fetch) {
+  globalThis.window = { fetch };
+  try {
+    const { resolveApi } = await import(`../src/staticMode.js?test=${fetchHarnessId++}`);
+    return path => resolveApi(new URL(path, pageOrigin));
+  } finally {
+    delete globalThis.window;
+  }
+}
+
+test('the opening case rebuilds rainfall and CIO with both external hosts blocked', async () => {
+  const { manifest } = loadDemoData();
+  const opened = new Set();
+  const api = await apiWithFetch(input => {
+    const { origin, pathname } = new URL(input, pageOrigin);
+    opened.add(origin);
+    assert.equal(origin, pageOrigin);
+    return Promise.resolve(new Response(readFileSync(join(dataDir, pathname.slice(DATA_ROOT.length)))));
+  });
+  const { predYear: year, leadTime: lead } = initialCase();
+  const entry = manifest.cases[manifest.defaultCase];
+  const [series, rainfall, projection] = await Promise.all([
+    api(`/api/grid?year=${year}&lead=${lead}&i=21&j=53`),
+    api(`/api/dataset/${year}/${lead.slice(3)}/${entry.fold}/preview?time_index=88`),
+    api(`/api/chain/jobs/${entry.jobId}/projection-preview?time_index=88`),
+  ]).then(responses => Promise.all(responses.map(response => response.json())));
+  assert.equal(series.pred.length, entry.steps);
+  assert.equal(rainfall.data.length, entry.rows);
+  assert.equal(projection.stages.length, 3);
+  assert.deepEqual([...opened], [pageOrigin]);
+});
+
+test('remote requests switch sources and reject mismatched mirror data', async () => {
+  const { manifest, fixtures } = loadDemoData();
+  const entry = manifest.cases[fixtures.case];
+  const blobs = new Map();
+  entry.arrays = Object.fromEntries(Object.entries(fixtures.arrays).map(([key, path]) => {
+    const blob = readFileSync(join(dataDir, path));
+    blobs.set(path, blob);
+    manifest.remoteSha256[path] = createHash('sha256').update(blob).digest('hex');
+    return [key, `remote:${path}`];
+  }));
+  let corruptMirror = true;
+  const api = await apiWithFetch(async input => {
+    const { origin, pathname } = new URL(input, pageOrigin);
+    if (origin === pageOrigin) return Response.json(manifest);
+    if (origin === 'https://huggingface.co') throw new TypeError('Failed to fetch');
+    assert.equal(origin, 'https://hf-mirror.com');
+    const path = pathname.slice(new URL(manifest.remoteBase).pathname.length);
+    return new Response(corruptMirror && path === fixtures.arrays.real2 ? 'invalid bytes' : blobs.get(path));
+  });
+  const endpoint = `/api/grid?year=${entry.year}&lead=${fixtures.case.split('-')[1]}&i=0&j=0`;
+  await assert.rejects(api(endpoint), /SHA-256 mismatch/);
+  corruptMirror = false;
+  const grid = await (await api(endpoint)).json();
+  assert.equal(grid.real.length, entry.steps);
 });
 
 test('browser rebuild reproduces the baked backend responses exactly', () => {
