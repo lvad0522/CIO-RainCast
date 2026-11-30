@@ -70,7 +70,7 @@ const NOT_AVAILABLE = 'This endpoint is not part of the static demo dataset.';
 const originalFetch = typeof window === 'undefined' ? null : window.fetch.bind(window);
 
 let manifestPromise = null;
-let preferMirror = false;
+let preferMirror = true;
 
 /** True when this bundle was built for the static demo site. */
 export function isStaticMode() {
@@ -158,8 +158,8 @@ async function openAsset(manifest, path) {
   }
 
   const checksum = manifest.remoteSha256?.[path.slice(REMOTE_PREFIX.length)];
-  const mirror = checksum && url.startsWith('https://huggingface.co/datasets/')
-    ? url.replace('https://huggingface.co/', 'https://hf-mirror.com/')
+  const mirror = checksum && manifest.remoteMirrorBase
+    ? resolveAssetUrl({ remoteBase: manifest.remoteMirrorBase }, path, DATA_ROOT)
     : null;
   const sources = !mirror ? [url] : preferMirror ? [mirror, url] : [url, mirror];
   const failures = [];

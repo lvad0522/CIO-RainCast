@@ -150,6 +150,9 @@ test('the actual opening case and the previous default ship with the site', () =
   const { manifest, fixtures } = loadDemoData();
   assert.equal(manifest.version, 2, 'manifest 版本不是 2');
   assert.ok(manifest.remoteBase, 'manifest 缺少 remoteBase');
+  if (process.env.DEMO_DATA_DIR) {
+    assert.match(manifest.remoteMirrorBase ?? '', /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/[a-f0-9]{40}\/$/);
+  }
   const cases = Object.entries(manifest.cases);
   assert.ok(cases.length > 0, 'manifest 里没有任何用例');
   const landing = manifest.defaultCase;
@@ -221,8 +224,30 @@ test('the opening case rebuilds rainfall and CIO with both external hosts blocke
   assert.deepEqual([...opened], [pageOrigin]);
 });
 
+test('the pinned public mirror serves a complete external case', {
+  skip: process.env.VERIFY_DEMO_MIRROR !== '1',
+}, async () => {
+  const { manifest } = loadDemoData();
+  const entry = manifest.cases['2018-pre6'];
+  const paths = [...Object.values(entry.arrays), ...Object.values(entry.frames), entry.input];
+  await Promise.all(paths.map(async path => {
+    assert.ok(path.startsWith(REMOTE_PREFIX), path);
+    const url = resolveAssetUrl({ remoteBase: manifest.remoteMirrorBase }, path, DATA_ROOT);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(30_000),
+      headers: { Origin: 'https://lvad0522.github.io' },
+    });
+    assert.ok(response.ok, `${url}: HTTP ${response.status}`);
+    assert.equal(response.headers.get('access-control-allow-origin'), '*');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),
+      manifest.remoteSha256[path.slice(REMOTE_PREFIX.length)], path);
+  }));
+});
+
 test('remote requests switch sources and reject mismatched mirror data', async () => {
   const { manifest, fixtures } = loadDemoData();
+  manifest.remoteMirrorBase = 'https://raw.githubusercontent.com/lvad0522/CIO-RainCast/test/';
   const entry = manifest.cases[fixtures.case];
   const blobs = new Map();
   entry.arrays = Object.fromEntries(Object.entries(fixtures.arrays).map(([key, path]) => {
@@ -231,20 +256,35 @@ test('remote requests switch sources and reject mismatched mirror data', async (
     manifest.remoteSha256[path] = createHash('sha256').update(blob).digest('hex');
     return [key, `remote:${path}`];
   }));
-  let corruptMirror = true;
+  let allowOriginal = false;
+  const attempted = [];
   const api = await apiWithFetch(async input => {
     const { origin, pathname } = new URL(input, pageOrigin);
     if (origin === pageOrigin) return Response.json(manifest);
-    if (origin === 'https://huggingface.co') throw new TypeError('Failed to fetch');
-    assert.equal(origin, 'https://hf-mirror.com');
-    const path = pathname.slice(new URL(manifest.remoteBase).pathname.length);
-    return new Response(corruptMirror && path === fixtures.arrays.real2 ? 'invalid bytes' : blobs.get(path));
+    attempted.push(origin);
+    if (origin === 'https://huggingface.co') {
+      if (!allowOriginal) throw new TypeError('Failed to fetch');
+      return new Response(blobs.get(pathname.slice(new URL(manifest.remoteBase).pathname.length)));
+    }
+    assert.equal(origin, 'https://raw.githubusercontent.com');
+    const path = pathname.slice(new URL(manifest.remoteMirrorBase).pathname.length);
+    return new Response(path === fixtures.arrays.real2 ? 'invalid bytes' : blobs.get(path));
   });
   const endpoint = `/api/grid?year=${entry.year}&lead=${fixtures.case.split('-')[1]}&i=0&j=0`;
   await assert.rejects(api(endpoint), /SHA-256 mismatch/);
-  corruptMirror = false;
+  assert.equal(attempted[0], 'https://raw.githubusercontent.com');
+  allowOriginal = true;
   const grid = await (await api(endpoint)).json();
   assert.equal(grid.real.length, entry.steps);
+  assert.ok(attempted.includes('https://huggingface.co'));
+  // A new page uses the verified copy on its first request.
+  const fromMirror = await apiWithFetch(async input => {
+    const { origin, pathname } = new URL(input, pageOrigin);
+    if (origin === pageOrigin) return Response.json(manifest);
+    assert.equal(origin, 'https://raw.githubusercontent.com');
+    return new Response(blobs.get(pathname.slice(new URL(manifest.remoteMirrorBase).pathname.length)));
+  });
+  assert.deepEqual(await (await fromMirror(endpoint)).json(), grid);
 });
 
 test('browser rebuild reproduces the baked backend responses exactly', () => {

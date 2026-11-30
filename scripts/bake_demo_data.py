@@ -1231,6 +1231,8 @@ def main() -> int:
         inline_landing_cases(repo, args.remote_out, inline_cases, manifest)
     verify_integrity(args.out, args.remote_out, manifest)
     manifest["remoteSha256"] = hash_remote_assets(args.remote_out, manifest)
+    if previous and previous.get("remoteMirrorBase") and previous.get("remoteSha256") == manifest["remoteSha256"]:
+        manifest["remoteMirrorBase"] = previous["remoteMirrorBase"]
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
