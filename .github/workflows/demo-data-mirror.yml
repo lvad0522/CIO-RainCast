@@ -1,0 +1,59 @@
+name: Publish demo data mirror
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demo-data-mirror.yml'
+      - 'scripts/mirror_demo_data.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: demo-data-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish the public demo data
+        shell: bash
+        run: |
+          set -euo pipefail
+          destination="$RUNNER_TEMP/mirror"
+          branch=demo-data-v2
+          remote_ref="refs/heads/$branch"
+          current=$(git ls-remote --refs origin "$remote_ref")
+          if [[ -n "$current" ]]; then
+            git fetch --depth=1 origin "$remote_ref"
+            git worktree add --detach "$destination" FETCH_HEAD
+          else
+            git worktree add --detach "$destination" HEAD
+            git -C "$destination" switch --orphan "$branch"
+          fi
+
+          python scripts/mirror_demo_data.py frontend/public/demo-data/manifest.json "$destination"
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for directory in input years shared; do
+            if [[ -d "$destination/$directory" ]]; then
+              git -C "$destination" add -- "$directory"
+            fi
+          done
+          for year in {2000..2019}; do
+            git -C "$destination" add -- "cases/$year-pre*"
+            # Keep each push comfortably under GitHub's pack limit.
+            if (( (year + 1) % 4 == 0 )) && ! git -C "$destination" diff --quiet --cached; then
+              git -C "$destination" commit --quiet -m "Mirror verified demo data through $year"
+              git -C "$destination" push origin "HEAD:$remote_ref"
+            fi
+          done
+          revision=$(git -C "$destination" rev-parse HEAD)
+          echo "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$revision/" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified mirror revision: $revision"
