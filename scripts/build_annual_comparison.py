@@ -155,7 +155,8 @@ def load_product(path):
 
 def regression_error(regions, regression_file: Path) -> float:
     frozen = json.loads(regression_file.read_text(encoding="utf-8"))
-    region_names = {"eastasia": "East Asia", "focus": "South China"}
+    # Frozen figure artifacts retain their original region keys.
+    region_names = {"eastasia": "East Asia", "focus": "Focus region"}
     method_names = {**{model: model for model in MODELS},
                     "reference": "Other-year same-position mean"}
     maximum = 0.0
