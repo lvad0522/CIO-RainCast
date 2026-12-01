@@ -69,7 +69,7 @@ export default function CioModelComparison({ year, lead, apiBase = '' }) {
     <div className="annual-comparison-controls">
       <label>Region
         <StyledSelect variant="light" ariaLabel="Comparison region" value={selectedRegion} onChange={event => setSelectedRegion(event.target.value)}>
-          <option value="focus">Focus region</option>
+          <option value="focus">South China</option>
           <option value="eastasia">East Asia</option>
         </StyledSelect>
       </label>

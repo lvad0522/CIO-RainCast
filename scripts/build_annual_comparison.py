@@ -155,7 +155,7 @@ def load_product(path):
 
 def regression_error(regions, regression_file: Path) -> float:
     frozen = json.loads(regression_file.read_text(encoding="utf-8"))
-    region_names = {"eastasia": "East Asia", "focus": "Focus region"}
+    region_names = {"eastasia": "East Asia", "focus": "South China"}
     method_names = {**{model: model for model in MODELS},
                     "reference": "Other-year same-position mean"}
     maximum = 0.0
@@ -179,7 +179,7 @@ def build_dataset(data_root, source_products=None, regression_file=None):
     focus[12:29, 48:85] = True
     masks = {"eastasia": np.ones(SHAPE[0] * SHAPE[1], dtype=bool), "focus": focus.reshape(-1)}
     regions = [{"id": region, "label": label, "points": []} for region, label in (
-        ("eastasia", "East Asia"), ("focus", "Focus region"))]
+        ("eastasia", "East Asia"), ("focus", "South China"))]
     hashes = {}
     for i, year in enumerate(YEARS):
         for pre in CONFIGURATIONS:

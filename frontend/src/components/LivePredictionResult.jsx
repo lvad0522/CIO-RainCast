@@ -192,7 +192,7 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
       </div>
       <div className="geo-overlay-key">
         {showContour && <><span className="geo-key-line geo-key-contour" />{contourLabel}</>}
-        <span className="geo-key-line geo-key-focus" />Focus region (112–121°E, 23–27°N)
+        <span className="geo-key-line geo-key-focus" />South China (112–121°E, 23–27°N)
       </div>
     </div>
   );
@@ -330,7 +330,7 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
     fetch(`${root}/focus-region`, { signal: controller.signal })
       .then(async (res) => {
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || `Unable to load focus-region evaluation (${res.status})`);
+        if (!res.ok) throw new Error(data.detail || `Unable to load South China evaluation (${res.status})`);
         return data;
       })
       .then(data => setFocusRegion({ jobId: job.jobId, data }))
@@ -588,7 +588,7 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
 
           {focus && (
             <div className="result-card">
-              <h3 className="result-title">Focus-region prediction & observation</h3>
+              <h3 className="result-title">South China prediction & observation</h3>
               <></>
               <div className="focus-series-chart">
                 <div className="focus-series-axis-label">Area-mean rainfall anomaly (mm/day)</div>
@@ -635,7 +635,7 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
               </div>
               <></>
               <a className="download-prediction-btn" href={focusDownloadUrl || `${root}/download/focus-region`} download>
-                Download daily focus-region CSV
+                Download daily South China CSV
               </a>
             </div>
           )}

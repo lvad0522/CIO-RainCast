@@ -67,7 +67,7 @@ export default function AnnualModelComparison({ year, lead, apiBase = '', select
     <div className="annual-comparison-controls">
       <label>Region
         <StyledSelect variant="light" ariaLabel="Comparison region" value={selectedRegion} onChange={event => onRegionChange?.(event.target.value)}>
-          <option value="focus">Focus region</option>
+          <option value="focus">South China</option>
           <option value="eastasia">East Asia</option>
         </StyledSelect>
       </label>

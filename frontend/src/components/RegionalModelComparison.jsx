@@ -52,7 +52,7 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
     </div>
     <div className="annual-comparison-controls"><label>Region
       <select aria-label="Regional time-series region" value={selectedRegion} onChange={event => onRegionChange?.(event.target.value)}>
-        <option value="focus">Focus region · 112–121°E, 23–27°N</option>
+        <option value="focus">South China · 112–121°E, 23–27°N</option>
         <option value="eastasia">East Asia · 100–125°E, 20–40°N</option>
       </select>
     </label></div>

@@ -18,7 +18,7 @@ function fixture() {
     aggregation: 'Arithmetic mean of per-configuration correlations',
     regions: ['eastasia', 'focus'].map((id, regionIndex) => ({
       id,
-      label: id === 'eastasia' ? 'East Asia' : 'Focus region',
+      label: id === 'eastasia' ? 'East Asia' : 'South China',
       points: [2000, 2001].flatMap(year => [1, 2, 20].map(pre => ({
         year,
         pre,

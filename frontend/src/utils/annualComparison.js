@@ -36,7 +36,7 @@ function validateDataset(dataset, start, end) {
   if (!Array.isArray(dataset.regions) || dataset.regions.length !== 2
     || new Set(dataset.regions.map(region => region?.id)).size !== 2
     || !['eastasia', 'focus'].every(id => dataset.regions.some(region => region?.id === id))) {
-    throw new Error('Annual comparison requires one East Asia and one focus region.');
+    throw new Error('Annual comparison requires one East Asia and one South China region.');
   }
   return { years, configurations };
 }
