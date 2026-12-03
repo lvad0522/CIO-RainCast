@@ -12,7 +12,7 @@ export default function ParamPanel({ params, onChange, disabled = false }) {
     <div className="param-group">
       <label>Lead time (days)</label>
       <StyledSelect ariaLabel="Lead time (days)" value={params.leadTime} onChange={event => onChange('leadTime', event.target.value)}>
-        {Array.from({ length: 20 }, (_, i) => i+1).map(lead => <option key={lead} value={`pre${lead}`}>lead time={lead}</option>)}
+        {Array.from({ length: 20 }, (_, i) => i+1).map(lead => <option key={lead} value={`pre${lead}`}>lead time = {lead}</option>)}
       </StyledSelect>
     </div>
   </fieldset>;

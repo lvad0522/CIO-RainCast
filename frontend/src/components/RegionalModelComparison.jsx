@@ -47,7 +47,7 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
   return <section id="regional-model-comparison" className="result-card cio-comparison regional-model-comparison"
     aria-label="Regional model time-series comparison" aria-busy={!current}>
     <div className="result-header cio-comparison-header">
-      <h3 className="result-title">Regional time series · {year} · lead time={leadNumber}</h3>
+      <h3 className="result-title">Regional time series · {year} · lead time = {leadNumber}</h3>
       <button type="button" className="export-btn" disabled={!data} onClick={() => exportSeries(data)}>Export CSV</button>
     </div>
     <div className="annual-comparison-controls"><label>Region
@@ -60,7 +60,7 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
     {current?.error && <p className="current-model-metrics-status" role="status">{current.error}</p>}
     {data && <>
       <div className="annual-comparison-summary">
-        <span>{data.retainedSamples} retained samples · lead time={leadNumber}</span>
+        <span>{data.retainedSamples} retained samples · lead time = {leadNumber}</span>
         <div className="annual-comparison-legend" aria-label="Regional time-series curves">
           {REGIONAL_SERIES.map(method => <button key={method} type="button" onClick={() => toggle(method)}
             aria-pressed={!hidden.includes(method)} className={hidden.includes(method) ? 'is-hidden' : ''}
@@ -70,7 +70,7 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
           </button>)}
         </div>
       </div>
-      <div className="cio-comparison-chart" role="img" aria-label={`Observed and three-model regional-mean rainfall, ${data.region.label}, ${year}, lead time=${leadNumber}`}>
+      <div className="cio-comparison-chart" role="img" aria-label={`Observed and three-model regional-mean rainfall, ${data.region.label}, ${year}, lead time = ${leadNumber}`}>
         <ResponsiveContainer width="100%" height={300}>
           <LineChart data={data.samples} margin={{ top: 12, right: 20, bottom: 20, left: 12 }}>
             <CartesianGrid vertical={false} stroke="#e1e9ed" />
