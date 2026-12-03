@@ -18,7 +18,6 @@ const API_BASE = import.meta.env.VITE_DATA_API_BASE || import.meta.env.VITE_API_
 const defaults = initialCase(window.location.search);
 // 2026-10-15 按 PM 要求：初始「Selected grid · rainfall time series」取 113.25°E, 25.25°N（行 21 / 列 53）。
 const DEFAULT_GRID = { i: 21, j: 53 };
-const RUN_GRID = { i: 40, j: 50 };
 // 2026-10-15 按 PM 要求：区域时序卡沿用与 reference EOF1 卡同款的开关，暂时隐藏；恢复时置 true。
 const SHOW_REGIONAL_MODEL_COMPARISON = false;
 
@@ -38,26 +37,27 @@ export default function App() {
   const [selectedFold, setSelectedFold] = useState(null);
   const [comparisonRegion, setComparisonRegion] = useState(() => initialComparisonRegion(window.location.search));
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  const [gridLoading, setGridLoading] = useState(false);
   // 静态演示站：当前组合是否带逐日场与格点序列（普通构建恒为 null，不参与判断）。
   const [caseInfo, setCaseInfo] = useState(null);
   const requests = useRef(null);
   const gridRequests = useRef(null);
 
-  const load = useCallback(async selection => {
+  const load = useCallback(async (selection, point) => {
     requests.current?.abort();
     gridRequests.current?.abort();
     const controller = new AbortController();
     requests.current = controller;
     setRunning(true);
+    setGridLoading(false);
     setError(null);
     setResults(null);
     setJob(null);
     setCaseInfo(null);
     const query = new URLSearchParams({ year: selection.predYear, lead: selection.leadTime });
-    // /api/run 自带的时序是后端默认格点（40,50）的；按 PM 要求初始图落在 DEFAULT_GRID，
-    // 与该请求并发读取格点序列，读不到时回退到 /api/run 里那份。
+    // Load the selected cell explicitly; /api/run's legacy series belongs to another cell.
     const gridQuery = new URLSearchParams({
-      i: DEFAULT_GRID.i, j: DEFAULT_GRID.j, region: 'eastasia',
+      i: point.i, j: point.j, region: 'eastasia',
       year: selection.predYear, lead: selection.leadTime,
     });
     const settled = await Promise.allSettled([
@@ -74,10 +74,9 @@ export default function App() {
         ...rain.value,
         year: selection.predYear,
         lead: selection.leadTime,
-        ...(gridSeries.status === 'fulfilled' ? { timeSeries: gridSeries.value } : {}),
+        timeSeries: gridSeries.status === 'fulfilled' ? gridSeries.value : null,
       });
       setSelectedFold(rain.value.table?.[0]?.experiment);
-      setGrid(gridSeries.status === 'fulfilled' ? DEFAULT_GRID : RUN_GRID);
     }
     if (cio.status === 'fulfilled') setJob(cio.value);
     const failures = settled.filter(item => item.status === 'rejected').map(item => item.reason.message);
@@ -87,7 +86,7 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    queueMicrotask(() => { if (mounted) load(defaults); });
+    queueMicrotask(() => { if (mounted) load(defaults, DEFAULT_GRID); });
     return () => { mounted = false; requests.current?.abort(); gridRequests.current?.abort(); };
   }, [load]);
 
@@ -96,15 +95,21 @@ export default function App() {
     gridRequests.current?.abort();
     const controller = new AbortController();
     gridRequests.current = controller;
+    setGrid({ i, j });
+    setGridLoading(true);
+    setError(null);
+    setResults(previous => ({ ...previous, timeSeries: null }));
     try {
       const query = new URLSearchParams({ i, j, region: 'eastasia', year: results.year, lead: results.lead });
       const series = await read(`/api/grid?${query}`, controller.signal);
       if (!controller.signal.aborted) {
-        setGrid({ i, j });
-        setResults(previous => ({ ...previous, timeSeries: series }));
+        setResults(previous => previous?.year === results.year && previous?.lead === results.lead
+          ? { ...previous, timeSeries: series } : previous);
       }
     } catch (reason) {
       if (!controller.signal.aborted) setError(reason.message);
+    } finally {
+      if (!controller.signal.aborted) setGridLoading(false);
     }
   }, [results]);
 
@@ -129,7 +134,7 @@ export default function App() {
       </div>
       <ParamPanel params={params} onChange={(key, value) => setParams(previous => ({ ...previous, [key]: value }))} disabled={running} />
       <div className="panel-section">
-        <button className="run-btn" onClick={() => load(params)} disabled={running}>
+        <button className="run-btn" onClick={() => load(params, grid)} disabled={running}>
           {running ? 'Loading results…' : 'Explore results'}
         </button>
       </div>
@@ -160,14 +165,19 @@ export default function App() {
       {results && <section id="rainfall" className="chain-stage-group">
         <h2 className="chain-stage-heading">03 / East Asian rainfall · {results.year} · lead time = {results.lead.replace(/^pre/, '')}</h2>
         <div className="result-row overview-row">
-          <div className="result-col"><SkillMap key={`${results.year}-${results.lead}`} data={results.skillMap} region="eastasia" onGridClick={dailyAvailable ? handleGridClick : undefined} /></div>
+          <div className="result-col"><SkillMap key={`${results.year}-${results.lead}`} data={results.skillMap} region="eastasia" selectedPoint={grid} onGridClick={dailyAvailable ? handleGridClick : undefined} /></div>
           <div className="result-col">
             {/* <ModelCompareChart data={results.s2s} /> */}
             <AnnualModelComparison year={results.year} lead={results.lead} apiBase={API_BASE}
-              selectedRegion={comparisonRegion} onRegionChange={setComparisonRegion} />
+              selectedRegion={comparisonRegion} onRegionChange={setComparisonRegion}
+              onYearSelect={year => setParams(previous => ({ ...previous, predYear: year }))} />
           </div>
         </div>
-        <TimeSeriesChart data={results.timeSeries} gridLabel={`${(100 + grid.j * .25).toFixed(2)}°E, ${(20 + grid.i * .25).toFixed(2)}°N`} />
+        {results.timeSeries
+          ? <TimeSeriesChart data={results.timeSeries} gridLabel={`${(100 + grid.j * .25).toFixed(2)}°E, ${(20 + grid.i * .25).toFixed(2)}°N`} />
+          : <p className="static-demo-note" role="status">{gridLoading
+            ? 'Loading the selected grid time series…'
+            : 'The selected grid series could not be loaded. Retry the case or select another cell.'}</p>}
         {SHOW_REGIONAL_MODEL_COMPARISON && <RegionalModelComparison year={results.year} lead={results.lead} apiBase={API_BASE}
           selectedRegion={comparisonRegion} onRegionChange={setComparisonRegion} />}
         {!dailyAvailable && <p className="static-demo-note" role="status">

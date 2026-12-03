@@ -199,12 +199,12 @@ function MiniRow({ row, onClick }) {
   );
 }
 
-export default function SkillMap({ data, region, onGridClick }) {
+export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
   const { data: gridData, rows, cols } = data;
   const [geoData, setGeoData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [hovered, setHovered] = useState(null);
-  const point = selected?.gridData === gridData ? selected : null;
+  const point = selectedPoint ?? (selected?.gridData === gridData ? selected : null);
   const hoverPoint = hovered?.gridData === gridData ? hovered : null;
   const hoverValue = hoverPoint ? gridData[hoverPoint.i][hoverPoint.j] : null;
   const summary = useMemo(() => {

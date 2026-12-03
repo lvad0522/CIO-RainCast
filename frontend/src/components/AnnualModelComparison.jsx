@@ -28,13 +28,27 @@ const AXES = Object.fromEntries(comparisonData.regions.map(region => {
   return [region.id, { domain: [lower, upper], ticks }];
 }));
 
-function Marker({ cx, cy, method, size = 2.8 }) {
+function Marker({ cx, cy, method, size = 2.8, payload, onYearSelect }) {
   if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
   const { color, marker } = STYLES[method];
   const common = { fill: color, stroke: color, strokeWidth: 1 };
-  if (marker === 'square') return <rect x={cx - size} y={cy - size} width={size * 2} height={size * 2} {...common} />;
-  if (marker === 'triangle') return <path d={`M ${cx} ${cy - size - 1} L ${cx + size + 1} ${cy + size} L ${cx - size - 1} ${cy + size} Z`} {...common} />;
-  return <circle cx={cx} cy={cy} r={size} {...common} />;
+  const shape = marker === 'square'
+    ? <rect x={cx - size} y={cy - size} width={size * 2} height={size * 2} {...common} />
+    : marker === 'triangle'
+      ? <path d={`M ${cx} ${cy - size - 1} L ${cx + size + 1} ${cy + size} L ${cx - size - 1} ${cy + size} Z`} {...common} />
+      : <circle cx={cx} cy={cy} r={size} {...common} />;
+  if (!onYearSelect || !comparisonData.years.includes(payload?.year)) return shape;
+  const selectYear = () => onYearSelect(payload.year);
+  return <g role="button" tabIndex={0} aria-label={`Set Year to ${payload.year} from ${method}`}
+    style={{ cursor: 'pointer' }} onClick={selectYear} onKeyDown={event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        selectYear();
+      }
+    }}>
+    <circle cx={cx} cy={cy} r={8} fill="transparent" />
+    {shape}
+  </g>;
 }
 
 function exportComparison(end, region) {
@@ -50,7 +64,7 @@ function exportComparison(end, region) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function AnnualModelComparison({ year, lead, apiBase = '', selectedRegion = 'focus', onRegionChange }) {
+export default function AnnualModelComparison({ year, lead, apiBase = '', selectedRegion = 'focus', onRegionChange, onYearSelect }) {
   const [end, setEnd] = useState(7);
   const [hidden, setHidden] = useState([]);
   const regions = useMemo(() => aggregateAnnualComparison(comparisonData, 1, end), [end]);
@@ -94,7 +108,7 @@ export default function AnnualModelComparison({ year, lead, apiBase = '', select
     </div>
     <div className="annual-comparison-panel">
       <h4>{region.label}</h4>
-      <div className="cio-comparison-chart" role="img"
+      <div className="cio-comparison-chart" role="group"
         aria-label={`Annual mean grid-point Pearson r, ${region.label}, ${label}, 2000–2019`}>
         <ResponsiveContainer width="100%" height={245}>
           <LineChart data={region.points}
@@ -113,13 +127,14 @@ export default function AnnualModelComparison({ year, lead, apiBase = '', select
             {MODELS.map(method => <Line key={method} dataKey={method} name={STYLES[method].label} type="linear"
               hide={hidden.includes(method)} stroke={STYLES[method].color} strokeWidth={method === 'ASTGRN' ? 2.5 : 2}
               strokeDasharray={STYLES[method].dash} strokeLinecap="round"
-              dot={<Marker method={method} />} activeDot={<Marker method={method} size={4} />}
+              dot={<Marker method={method} onYearSelect={onYearSelect} />} activeDot={<Marker method={method} size={4} onYearSelect={onYearSelect} />}
               connectNulls={false} isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>
       </div>
     </div>
     <p className="annual-comparison-coverage">{comparisonData.years.length * end} cases · Common valid correlation points</p>
+    <p className="annual-comparison-coverage">Click a point to fill Year, then use Explore results to load the case.</p>
     <CurrentModelMetrics year={year} lead={lead} region={selectedRegion} apiBase={apiBase} />
   </section>;
 }
