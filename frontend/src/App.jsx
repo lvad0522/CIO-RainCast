@@ -158,7 +158,7 @@ export default function App() {
         </section>
       </>}
       {results && <section id="rainfall" className="chain-stage-group">
-        <h2 className="chain-stage-heading">03 / East Asian rainfall · {results.year} · Input-window configuration {results.lead}</h2>
+        <h2 className="chain-stage-heading">03 / East Asian rainfall · {results.year} · lead time={results.lead.replace(/^pre/, '')}</h2>
         <div className="result-row overview-row">
           <div className="result-col"><SkillMap key={`${results.year}-${results.lead}`} data={results.skillMap} region="eastasia" onGridClick={dailyAvailable ? handleGridClick : undefined} /></div>
           <div className="result-col">
