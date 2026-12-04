@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { REGIONAL_MODELS, REGIONAL_SERIES, buildRegionalSeriesCsv, loadRegionalSeries } from '../utils/regionalSeries';
-import RainfallCoverage from './RainfallCoverage';
 
 const STYLES = {
   observation: { color: '#263c48', label: 'Observation' },
@@ -22,9 +21,9 @@ function exportSeries(data) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function RegionalModelComparison({ year, lead, selectedRegion = 'focus', onRegionChange, bounds, apiBase = '', embedded = false }) {
+export default function RegionalModelComparison({ year, lead, selectedRegion = 'focus', onRegionChange, apiBase = '' }) {
   const leadNumber = Number(String(lead).replace(/^pre/, ''));
-  const requestKey = `${apiBase}|${year}|${leadNumber}|${selectedRegion}|${JSON.stringify(bounds)}`;
+  const requestKey = `${apiBase}|${year}|${leadNumber}|${selectedRegion}`;
   const [response, setResponse] = useState(null);
   const [hidden, setHidden] = useState([]);
   const current = response?.key === requestKey ? response : null;
@@ -32,7 +31,7 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
 
   useEffect(() => {
     const controller = new AbortController();
-    loadRegionalSeries({ year, lead: leadNumber, region: selectedRegion, bounds }, {
+    loadRegionalSeries({ year, lead: leadNumber, region: selectedRegion }, {
       apiBase, signal: controller.signal, bakedBase: `${import.meta.env.BASE_URL}demo-data/`,
     }).then(payload => {
       if (!controller.signal.aborted) setResponse({ key: requestKey, data: payload });
@@ -40,33 +39,26 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
       if (!controller.signal.aborted) setResponse({ key: requestKey, error: reason.message });
     });
     return () => controller.abort();
-  }, [apiBase, year, leadNumber, selectedRegion, bounds, requestKey]);
+  }, [apiBase, year, leadNumber, selectedRegion, requestKey]);
 
   const toggle = method => setHidden(previous => previous.includes(method)
     ? previous.filter(value => value !== method) : [...previous, method]);
 
-  const total = bounds ? (bounds.i1 - bounds.i0 + 1) * (bounds.j1 - bounds.j0 + 1)
-    : selectedRegion === 'focus' ? 629 : 8181;
-  return <section id={embedded ? undefined : 'regional-model-comparison'}
-    className={embedded ? 'regional-model-comparison' : 'result-card cio-comparison regional-model-comparison'}
+  return <section id="regional-model-comparison" className="result-card cio-comparison regional-model-comparison"
     aria-label="Regional model time-series comparison" aria-busy={!current}>
     <div className="result-header cio-comparison-header">
-      {embedded ? <h4 className="current-model-metrics-heading">Three-model comparison</h4>
-        : <h3 className="result-title">Regional time series · {year} · lead time = {leadNumber}</h3>}
+      <h3 className="result-title">Regional time series · {year} · lead time = {leadNumber}</h3>
       <button type="button" className="export-btn" disabled={!data} onClick={() => exportSeries(data)}>Export CSV</button>
     </div>
-    {!embedded && <div className="annual-comparison-controls"><label>Region
+    <div className="annual-comparison-controls"><label>Region
       <select aria-label="Regional time-series region" value={selectedRegion} onChange={event => onRegionChange?.(event.target.value)}>
         <option value="focus">South China · 112–121°E, 23–27°N</option>
         <option value="eastasia">East Asia · 100–125°E, 20–40°N</option>
       </select>
-    </label></div>}
+    </label></div>
     {!current && <p className="current-model-metrics-status" role="status">Loading regional curves…</p>}
     {current?.error && <p className="current-model-metrics-status" role="status">{current.error}</p>}
     {data && <>
-      <RainfallCoverage minimum={data.coverage.minimumSharedGridpointsPerSample}
-        maximum={data.coverage.maximumSharedGridpointsPerSample} total={total}
-        pairedDates={data.metrics[0].sampleCount} dates={data.retainedSamples} />
       <div className="annual-comparison-summary">
         <span>{data.retainedSamples} retained samples · lead time = {leadNumber}</span>
         <div className="annual-comparison-legend" aria-label="Regional time-series curves">
@@ -87,12 +79,8 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
               label={{ value: 'Target date (month–day)', position: 'insideBottom', offset: -13, fontSize: 11 }} />
             <YAxis domain={['auto', 'auto']} width={65} fontSize={11}
               label={{ value: 'Anomaly (mm/day)', angle: -90, position: 'insideLeft', offset: 5, fontSize: 11, textAnchor: 'middle' }} />
-            <Tooltip filterNull={false} formatter={value => format(value, 3)} labelFormatter={index => {
-              const step = Number(index) - 1;
-              const date = data.samples[step]?.date ?? `Sample ${index}`;
-              const count = data.commonFiniteCells?.[step];
-              return count == null ? date : `${date} · ${count} common finite cells`;
-            }} />
+            <Tooltip formatter={value => format(value, 3)}
+              labelFormatter={index => data.samples[Number(index) - 1]?.date ?? `Sample ${index}`} />
             <ReferenceLine y={0} stroke="#929da4" />
             {REGIONAL_SERIES.map(method => <Line key={method} dataKey={method} name={STYLES[method].label}
               hide={hidden.includes(method)} type="linear" stroke={STYLES[method].color}
@@ -108,7 +96,7 @@ export default function RegionalModelComparison({ year, lead, selectedRegion = '
           <tbody>{REGIONAL_MODELS.map(model => {
             const row = data.metrics.find(item => item.model === model);
             return <tr key={model}><th scope="row" style={{ color: STYLES[model].color }}>{model}</th>
-              <td>{format(row.r, 5)}</td><td>{format(row.rmse, 5)}</td><td>{format(row.mae, 5)}</td></tr>;
+              <td>{format(row.r, 4)}</td><td>{format(row.rmse, 3)}</td><td>{format(row.mae, 3)}</td></tr>;
           })}</tbody>
         </table></div>
       </div>

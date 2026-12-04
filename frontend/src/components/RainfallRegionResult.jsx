@@ -2,12 +2,9 @@ import { useEffect, useState } from 'react';
 import { Brush, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { loadRainfallRegion } from '../staticMode';
 import { rainfallBoundsLabel } from '../utils/rainfallPoint';
-import RainfallCoverage from './RainfallCoverage';
-import RegionalModelComparison from './RegionalModelComparison';
 import StyledSelect from './StyledSelect';
 
 const metric = value => Number.isFinite(value) ? value.toFixed(5) : 'Undefined';
-const comparisonApiBase = import.meta.env.VITE_REGIONAL_COMPARISON_API_BASE?.trim().replace(/\/+$/, '') || '';
 
 function downloadSeries(year, lead, bounds, data) {
   const { i0, i1, j0, j1 } = bounds;
@@ -31,7 +28,6 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
   const region = selection?.region ?? 'focus';
   const key = bounds && `${year}/${lead}/${bounds.i0},${bounds.i1},${bounds.j0},${bounds.j1}`;
   const [result, setResult] = useState(null);
-  const [showComparison, setShowComparison] = useState(false);
   const current = result?.key === key ? result : null;
   useEffect(() => {
     if (!bounds) return undefined;
@@ -48,9 +44,11 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
   const extent = region === 'custom' ? rainfallBoundsLabel(bounds)
     : region === 'eastasia' ? '100–125°E, 20–40°N' : '112–121°E, 23–27°N';
   const data = bounds ? current?.data : focus;
-  const canCompare = Boolean(selection && (region !== 'custom' || comparisonApiBase));
-  const comparing = showComparison && canCompare;
   const cellCount = bounds && (bounds.i1 - bounds.i0 + 1) * (bounds.j1 - bounds.j0 + 1);
+  const cells = data?.cells;
+  const minimum = cells && Math.min(...cells);
+  const maximum = cells && Math.max(...cells);
+  const cellRange = minimum === maximum ? minimum : `${minimum}–${maximum}`;
   const chartData = data?.pred.map((prediction, index) => ({
     day: index + 1,
     date: data.dates?.[index] || `Day ${index + 1}`,
@@ -59,7 +57,7 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
     commonCells: data.cells?.[index],
   }));
 
-  return <section className="result-card rainfall-region-card" aria-busy={!comparing && !data && !current?.error}>
+  return <section className="result-card rainfall-region-card" aria-busy={!data && !current?.error}>
     <div className="result-header rainfall-region-header">
       <h3 className="result-title">{regionName} prediction &amp; observation</h3>
       {selection && <StyledSelect ariaLabel="Rainfall region" variant="light" value={region}
@@ -73,11 +71,11 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
       <span role="status">{extent}</span>
       {region === 'custom' && <button type="button" onClick={() => selection.onBounds(null)}>Clear region</button>}
     </div>
-    {comparing ? <RegionalModelComparison embedded year={year} lead={lead} selectedRegion={region}
-      bounds={region === 'custom' ? bounds : undefined} apiBase={region === 'custom' ? comparisonApiBase : ''} />
-    : data ? <div data-region-result={key || 'south-china'} data-aggregation-ms={data.aggregationMs}>
-      {bounds && <RainfallCoverage minimum={Math.min(...data.cells)} maximum={Math.max(...data.cells)}
-        total={cellCount} pairedDates={data.n} dates={data.dates.length} />}
+    {data ? <div data-region-result={key || 'south-china'} data-aggregation-ms={data.aggregationMs}>
+      {bounds && cells && <p className="rainfall-coverage" role="status">
+        <span>Common finite cells <strong>{cellRange} / {cellCount}</strong> per date</span>
+        <span>Paired dates <strong>{data.n} / {data.dates.length}</strong></span>
+      </p>}
       <div className="rainfall-region-chart" key={region}>
         <div className="rainfall-chart-header">
           <span>Area-mean anomaly (mm/day)</span>
@@ -131,14 +129,9 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
     </div> : <p className="static-demo-note" role="status">
       {current?.error ? `Region series unavailable. ${current.error}` : 'Loading the selected region…'}
     </p>}
-    {selection && region === 'custom' && !canCompare && <p className="rainfall-comparison-note">
-      This rectangle shows ASTGRN and observation. Select South China or East Asia to compare all three models.
-    </p>}
     <div className="rainfall-region-footer">
       {selection && <p>Click to select a grid point. Drag to average rainfall over a rectangle.</p>}
-      {canCompare && <button type="button" className="export-btn" aria-pressed={comparing}
-        onClick={() => setShowComparison(open => !open)}>Compare models</button>}
-      {!comparing && data && (bounds
+      {data && (bounds
         ? <button type="button" className="export-btn" onClick={() => downloadSeries(year, lead, bounds, data)}>Download CSV</button>
         : <a className="export-btn" href={focusDownloadUrl} download>Download CSV</a>)}
     </div>
