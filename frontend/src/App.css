@@ -1151,6 +1151,9 @@
    整体比例 101×1.2 : 81 ≈ 1.50:1，与 plot_our/2007.png 的横版观感一致 */
 .mini-cell { aspect-ratio: 1.2 / 1; cursor: pointer; transition: opacity .15s; }
 .mini-cell:hover { opacity: 0.7; }
+.rainfall-region-controls { margin: 8px 0; font-size: .875rem; }
+.rainfall-region-controls p { margin: 0 0 6px; }
+.rainfall-region-controls > div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 /* 选中高亮已移除（2026-08-25：整列红边连成大红线，视觉突兀；点击仅联动时序图） */
 /* .mini-cell.selected { outline: 2px solid #e63946; outline-offset: -1px; z-index: 1; } */
 /* 0.5 等值线 + 蓝框 overlay：覆盖整个格点区，不拦截点击（2026-08-28） */

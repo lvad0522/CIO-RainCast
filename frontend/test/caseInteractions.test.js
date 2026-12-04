@@ -27,7 +27,8 @@ async function componentCode(entry) {
         if (!id.startsWith('\0test:')) return;
         const name = id.slice(6);
         if (name === 'react') return ['useState', 'useCallback', 'useEffect', 'useRef', 'useMemo']
-          .map(key => `export const ${key} = (...args) => globalThis.hooks.${key}(...args);`).join('\n');
+          .map(key => `export const ${key} = (...args) => globalThis.hooks.${key}(...args);`).join('\n')
+          + '\nexport const memo = component => component;';
         if (name === 'react/jsx-runtime') return 'export const Fragment = "fragment"; export const jsx = (type, props) => ({type, props}); export const jsxs = jsx;';
         if (name === 'recharts') return [
           ...['CartesianGrid', 'Line', 'LineChart', 'ReferenceLine', 'ResponsiveContainer', 'Tooltip', 'XAxis', 'YAxis', 'ZIndexLayer']

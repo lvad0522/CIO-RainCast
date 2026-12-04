@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { getHeatColor } from '../utils/heatColor';
-import { rainfallGridPoint } from '../utils/rainfallPoint';
+import { rainfallBoundsLabel, rainfallGridBounds, rainfallGridPoint } from '../utils/rainfallPoint';
 import GridPointTooltip from './GridPointTooltip';
 
 // 剖面图已注释停用（2026-08-25：热力图已完整展示 r 分布，单行剖面价值有限）；
@@ -181,7 +181,7 @@ function geoPathD(segs, cols, rows) {
     .join('');
 }
 
-function MiniRow({ row, onClick }) {
+const MiniRow = memo(function MiniRow({ row, onClick }) {
   return (
     <div className="mini-row">
       {row.map((v, j) => (
@@ -192,18 +192,21 @@ function MiniRow({ row, onClick }) {
             backgroundColor: getHeatColor(v),
             width: `${100 / row.length}%`,
           }}
-          onClick={() => onClick(j)}
+          onClick={onClick ? () => onClick(j) : undefined}
         />
       ))}
     </div>
   );
-}
+});
 
-export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
+export default function SkillMap({ data, region, onGridClick, selectedPoint, selectedBounds, onRegionSelect }) {
   const { data: gridData, rows, cols } = data;
   const [geoData, setGeoData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [hovered, setHovered] = useState(null);
+  const [dragBounds, setDragBounds] = useState(null);
+  const drag = useRef(null);
+  const bounds = dragBounds ?? selectedBounds;
   const point = selectedPoint ?? (selected?.gridData === gridData ? selected : null);
   const hoverPoint = hovered?.gridData === gridData ? hovered : null;
   const hoverValue = hoverPoint ? gridData[hoverPoint.i][hoverPoint.j] : null;
@@ -229,15 +232,48 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
   }, []);
   // 上色/等值线用平滑场；tooltip/点击读数统一使用原始格点。
   const smoothed = useMemo(() => gaussianSmooth(gridData), [gridData]);
+  const contour = useMemo(() => contourPathD(smoothed, CONTOUR_LEVEL), [smoothed]);
   const handleCellClick = (i, j) => {
     setSelected({ gridData, i, j });
     // 点击仅联动时序图（整列红色高亮曾造成大红线，2026-08-25 已移除）
     if (onGridClick) onGridClick(i, j, region);
   };
   const handleMouseMove = event => {
+    if (drag.current) return;
     const next = rainfallGridPoint(event.clientX, event.clientY,
       event.currentTarget.getBoundingClientRect(), rows, cols);
     if (next) setHovered({ ...next, gridData });
+  };
+  const eventPoint = event => rainfallGridPoint(event.clientX, event.clientY,
+    event.currentTarget.getBoundingClientRect(), rows, cols);
+  const startDrag = event => {
+    if (event.button !== 0 || drag.current) return;
+    const start = eventPoint(event);
+    if (!start) return;
+    drag.current = { start, x: event.clientX, y: event.clientY, id: event.pointerId };
+    setHovered(null);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const isDrag = (event, start) => Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5;
+  const moveDrag = event => {
+    const start = drag.current;
+    if (!start || event.pointerId !== start.id) return;
+    const point = eventPoint(event);
+    setDragBounds(point && isDrag(event, start) ? rainfallGridBounds(start.start, point) : null);
+  };
+  const cancelDrag = event => {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    setDragBounds(null);
+  };
+  const finishDrag = event => {
+    const start = drag.current;
+    if (!start || event.pointerId !== start.id) return;
+    const point = eventPoint(event);
+    cancelDrag(event);
+    if (!point) return;
+    if (isDrag(event, start)) onRegionSelect(rainfallGridBounds(start.start, point));
+    else handleCellClick(point.i, point.j);
   };
   const box = boxRect(gridData);
 
@@ -263,6 +299,11 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
             <span className="lat-title">Latitude (°N)</span>
           </div>
           <div className="heatmap-scroll" onMouseMove={handleMouseMove}
+            style={onRegionSelect ? { touchAction: 'none', userSelect: 'none' } : undefined}
+            onPointerDown={onRegionSelect ? startDrag : undefined}
+            onPointerMove={onRegionSelect ? moveDrag : undefined}
+            onPointerUp={onRegionSelect ? finishDrag : undefined}
+            onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
             onMouseLeave={() => setHovered(null)}>
             {/* 数组行号 i=0 为 20°N（南）、i=80 为 40°N（北）；翻转渲染使北在上（与论文/plot_our 一致） */}
             {[...smoothed].reverse().map((row, k) => {
@@ -271,7 +312,7 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
                 <MiniRow
                   key={iData}
                   row={row}
-                  onClick={(j) => handleCellClick(iData, j)}
+                  onClick={onRegionSelect ? undefined : j => handleCellClick(iData, j)}
                 />
               );
             })}
@@ -309,7 +350,7 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
               )}
               {/* 0.5 等值线（第一视觉层次：纯黑最粗，比海岸线醒目；r=0.5 有用技能边界参考线） */}
               <path
-                d={contourPathD(smoothed, CONTOUR_LEVEL)}
+                d={contour}
                 fill="none"
                 stroke="#000"
                 strokeWidth={1.6}
@@ -323,6 +364,10 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
                 strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
               />
+              {bounds && <rect x={bounds.j0} y={rows - 1 - bounds.i1}
+                width={bounds.j1 - bounds.j0 + 1} height={bounds.i1 - bounds.i0 + 1}
+                fill="#47838b" fillOpacity={0.12} stroke="#24566a" strokeWidth={2}
+                strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
               {point && <rect x={point.j} y={rows - 1 - point.i} width={1} height={1}
                 fill="none" stroke="#111" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
             </svg>
@@ -349,6 +394,13 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
           <span>1.0</span>
         </div>
       </div>
+      {onRegionSelect && <div className="rainfall-region-controls">
+        <p>Click to select a grid point. Drag to average rainfall over a rectangle.</p>
+        {selectedBounds && <>
+          <div><button type="button" className="export-btn" onClick={() => onRegionSelect(null)}>Clear region</button></div>
+          <p role="status">Selected region · {rainfallBoundsLabel(selectedBounds)}</p>
+        </>}
+      </div>}
       {point && (() => {
         const value = gridData[point.i][point.j];
         const finite = Number.isFinite(value);
@@ -365,9 +417,9 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint }) {
       {summary && <section className="focus-evaluation-group" style={{ marginTop: 16 }}>
         <h4>Skill summary</h4>
         <div className="prediction-summary">
-          <span>Mean correlation</span><strong>{summary.mean}</strong>
-          <span>Median</span><strong>{summary.median}</strong>
-          <span>Range</span><strong>{summary.min} ～ {summary.max}</strong>
+          <span>Mean correlation</span><strong>{summary.mean.toFixed(5)}</strong>
+          <span>Median</span><strong>{summary.median.toFixed(5)}</strong>
+          <span>Range</span><strong>{summary.min.toFixed(5)} ～ {summary.max.toFixed(5)}</strong>
           <span>Positive correlation</span><strong>{(summary.positive * 100).toFixed(1)}%</strong>
           <span>Undefined grid points</span><strong>{summary.undefined} / {rows * cols}</strong>
         </div>

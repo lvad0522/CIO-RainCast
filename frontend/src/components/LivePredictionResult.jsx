@@ -198,8 +198,10 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
   );
 }
 
-export default function LivePredictionResult({ job, apiRoot, showSkill = true, showRunSummary = true, initialColorScale = 'shared', showColorScaleControl = false, children }) {
-  const [timeIndex, setTimeIndex] = useState(0);
+export default function LivePredictionResult({ job, apiRoot, showSkill = true, showRunSummary = true, initialColorScale = 'shared', showColorScaleControl = false, children, timeIndex: selectedTimeIndex, onTimeIndexChange }) {
+  const [localTimeIndex, setLocalTimeIndex] = useState(0);
+  const timeIndex = Math.min(111, Math.max(0, selectedTimeIndex ?? localTimeIndex));
+  const setTimeIndex = onTimeIndexChange ?? setLocalTimeIndex;
   const [loadedFrame, setFrame] = useState(null);
   const [preferredView, setView] = useState('prediction');
   const [colorScale] = useState(initialColorScale);

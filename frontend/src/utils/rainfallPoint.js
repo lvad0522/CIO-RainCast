@@ -13,3 +13,16 @@ export function rainfallGridPoint(clientX, clientY, rect, rows, cols) {
     lat: 20 + i * 20 / Math.max(rows - 1, 1),
   };
 }
+
+export function rainfallGridBounds(start, end) {
+  return {
+    i0: Math.min(start.i, end.i), i1: Math.max(start.i, end.i),
+    j0: Math.min(start.j, end.j), j1: Math.max(start.j, end.j),
+  };
+}
+
+export function rainfallBoundsLabel({ i0, i1, j0, j1 }) {
+  const lon = j => (100 + j * .25).toFixed(2);
+  const lat = i => (20 + i * .25).toFixed(2);
+  return `${lon(j0)}–${lon(j1)}°E, ${lat(i0)}–${lat(i1)}°N`;
+}

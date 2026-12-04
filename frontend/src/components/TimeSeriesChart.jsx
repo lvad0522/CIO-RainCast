@@ -38,10 +38,11 @@ function CustomLegend() {
   );
 }
 
-export default function TimeSeriesChart({ data, gridLabel }) {
+export default function TimeSeriesChart({ data, gridLabel, title = 'Selected grid · rainfall time series', details }) {
   const { real, pred } = data;
   const chartData = real.map((v, i) => ({
     day: i + 1,
+    date: data.dates?.[i],
     real: v,
     pred: pred[i],
   }));
@@ -53,16 +54,17 @@ export default function TimeSeriesChart({ data, gridLabel }) {
   return (
     <div className="result-card">
       <h3 className="result-title">
-        Selected grid · rainfall time series
+        {title}
         <span className="region-badge">{gridLabel}</span>
       </h3>
       <p className="metric-note">Pearson r = {Number.isFinite(r) ? r.toFixed(3) : 'Undefined'}</p>
+      {details}
       <ResponsiveContainer width="100%" height={280}>
         <LineChart data={chartData} margin={{ top: 14, bottom: 20, left: 12, right: 20 }}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis dataKey="day" height={60} tickMargin={8} label={{ value: 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }} fontSize={11} />
           <YAxis width={64} label={{ value: 'Rainfall anomaly (mm/day)', angle: -90, position: 'insideLeft', offset: 16, textAnchor: 'middle', fontSize: 12 }} fontSize={11} />
-          <Tooltip />
+          <Tooltip labelFormatter={(day, entries) => entries?.[0]?.payload?.date ?? day} />
           <Legend content={<CustomLegend />} />
           <Line type="monotone" dataKey="real" stroke={COLORS.real} name="Observation" dot={false} strokeWidth={2} />
           <Line type="monotone" dataKey="pred" stroke={COLORS.pred} name="Prediction" dot={false} strokeWidth={2} strokeDasharray="4 2" />

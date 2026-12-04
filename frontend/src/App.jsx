@@ -7,10 +7,11 @@ import TimeSeriesChart from './components/TimeSeriesChart';
 // import ModelCompareChart from './components/ModelCompareChart';
 import DatasetEvaluation from './components/DatasetEvaluation';
 import AnnualModelComparison from './components/AnnualModelComparison';
+import RainfallRegionResult from './components/RainfallRegionResult';
 import RegionalModelComparison from './components/RegionalModelComparison';
 import CioProjectionResult from './components/CioProjectionResult';
 import NormalizationPanel from './components/NormalizationPanel';
-import { staticCaseInfo } from './staticMode';
+import { isStaticMode, staticCaseInfo } from './staticMode';
 import { initialCase, initialComparisonRegion } from './utils/caseSelection';
 import './App.css';
 
@@ -37,6 +38,8 @@ export default function App() {
   const [selectedFold, setSelectedFold] = useState(null);
   const [comparisonRegion, setComparisonRegion] = useState(() => initialComparisonRegion(window.location.search));
   const [grid, setGrid] = useState(DEFAULT_GRID);
+  const [regionBounds, setRegionBounds] = useState(null);
+  const [rainTimeIndex, setRainTimeIndex] = useState(0);
   const [gridLoading, setGridLoading] = useState(false);
   // 静态演示站：当前组合是否带逐日场与格点序列（普通构建恒为 null，不参与判断）。
   const [caseInfo, setCaseInfo] = useState(null);
@@ -165,7 +168,10 @@ export default function App() {
       {results && <section id="rainfall" className="chain-stage-group">
         <h2 className="chain-stage-heading">03 / East Asian rainfall · {results.year} · lead time = {results.lead.replace(/^pre/, '')}</h2>
         <div className="result-row overview-row">
-          <div className="result-col"><SkillMap key={`${results.year}-${results.lead}`} data={results.skillMap} region="eastasia" selectedPoint={grid} onGridClick={dailyAvailable ? handleGridClick : undefined} /></div>
+          <div className="result-col"><SkillMap key={`${results.year}-${results.lead}`}
+            data={results.skillMap} region="eastasia" selectedPoint={grid} selectedBounds={regionBounds}
+            onGridClick={dailyAvailable ? handleGridClick : undefined}
+            onRegionSelect={isStaticMode() && dailyAvailable ? setRegionBounds : undefined} /></div>
           <div className="result-col">
             {/* <ModelCompareChart data={results.s2s} /> */}
             <AnnualModelComparison year={results.year} lead={results.lead} apiBase={API_BASE}
@@ -178,13 +184,16 @@ export default function App() {
           : <p className="static-demo-note" role="status">{gridLoading
             ? 'Loading the selected grid time series…'
             : 'The selected grid series could not be loaded. Retry the case or select another cell.'}</p>}
+        {regionBounds && isStaticMode() && dailyAvailable && <RainfallRegionResult
+          year={results.year} lead={results.lead} bounds={regionBounds} />}
         {SHOW_REGIONAL_MODEL_COMPARISON && <RegionalModelComparison year={results.year} lead={results.lead} apiBase={API_BASE}
           selectedRegion={comparisonRegion} onRegionChange={setComparisonRegion} />}
         {!dailyAvailable && <p className="static-demo-note" role="status">
           Day-by-day fields and grid-point time series are missing from this static demo dataset, so clicking the skill map is disabled here.
         </p>}
         {dailyAvailable
-          ? <DatasetEvaluation key={`${results.year}-${results.lead}-${selectedFold}`} year={results.year} lead={results.lead} fold={selectedFold} />
+          ? <DatasetEvaluation key={`${results.year}-${results.lead}-${selectedFold}`} year={results.year}
+            lead={results.lead} fold={selectedFold} timeIndex={rainTimeIndex} onTimeIndexChange={setRainTimeIndex} />
           : <p className="static-demo-note" role="status">
             The evaluation panel (daily prediction / observation / error fields and downloads) is missing from this static demo dataset.
           </p>}
