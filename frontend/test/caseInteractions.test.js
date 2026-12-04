@@ -256,3 +256,21 @@ test('the map keeps the controlled marker while reading correlation from the new
     assert.ok(nodes(tree).some(node => node.type === 'strong' && node.props.children === `r = ${value.toFixed(3)}`));
   }
 });
+
+test('the skill map keeps the South China outline and only reports undefined points when present', () => {
+  const map = harness(skillMapCode, async () => ({ ok: true, json: async () => ({}) }));
+  const selectedBounds = { i0: 15, i1: 31, j0: 24, j1: 57 };
+  const render = value => {
+    const data = Array.from({ length: 81 }, () => Array(101).fill(.5));
+    data[0][0] = value;
+    return nodes(map.render({ region: 'eastasia', selectedBounds, data: { rows: 81, cols: 101, data } }));
+  };
+  const defined = render(.5);
+  assert.ok(defined.some(node => node.type === 'rect' && node.props.stroke === '#0057b8'));
+  assert.ok(defined.some(node => node.type === 'rect' && node.props.className === 'rainfall-selection-outline'));
+  assert.ok(!defined.some(node => node.props.children === 'Undefined grid points'));
+  const missing = render(null);
+  assert.ok(missing.some(node => node.props.children === 'Undefined grid points'));
+  assert.ok(missing.some(node => node.type === 'strong' && Array.isArray(node.props.children)
+    && node.props.children.join('') === '1 / 8181'));
+});

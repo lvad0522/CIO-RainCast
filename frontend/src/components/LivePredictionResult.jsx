@@ -158,7 +158,8 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
               vectorEffect="non-scaling-stroke"
             />
             )}
-            {!bounds && <rect
+            {bounds && <rect {...rainfallGridRect(bounds, rows)} className="rainfall-selection-outline" />}
+            <rect
               x={box.x}
               y={box.y}
               width={box.width}
@@ -167,8 +168,7 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
               stroke="#0057b8"
               strokeWidth={1.5}
               vectorEffect="non-scaling-stroke"
-            />}
-            {bounds && <rect {...rainfallGridRect(bounds, rows)} className="rainfall-selection-outline" />}
+            />
             {selectedPoint && (
               <rect
                 x={selectedPoint.j}
@@ -192,7 +192,7 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
       </div>
       <div className="geo-overlay-key">
         {showContour && <><span className="geo-key-line geo-key-contour" />{contourLabel}</>}
-        {!bounds && <><span className="geo-key-line geo-key-focus" />South China (112–121°E, 23–27°N)</>}
+        <span className="geo-key-line geo-key-focus" />South China (112–121°E, 23–27°N)
       </div>
     </div>
   );

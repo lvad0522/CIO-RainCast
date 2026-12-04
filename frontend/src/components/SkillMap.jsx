@@ -324,14 +324,14 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
                 opacity={0.9}
                 vectorEffect="non-scaling-stroke"
               />
-              {!bounds && <rect
+              {bounds && <rect {...rainfallGridRect(bounds, rows)} className="rainfall-selection-outline" />}
+              <rect
                 x={box.x} y={box.y} width={box.width} height={box.height}
                 fill="none"
                 stroke="#0057b8"
                 strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
-              />}
-              {bounds && <rect {...rainfallGridRect(bounds, rows)} className="rainfall-selection-outline" />}
+              />
               {point && <rect x={point.j} y={rows - 1 - point.i} width={1} height={1}
                 fill="none" stroke="#111" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
             </svg>
@@ -378,7 +378,9 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
           <span>Median</span><strong>{summary.median.toFixed(5)}</strong>
           <span>Range</span><strong>{summary.min.toFixed(5)} ～ {summary.max.toFixed(5)}</strong>
           <span>Positive correlation</span><strong>{(summary.positive * 100).toFixed(1)}%</strong>
-          <span>Undefined grid points</span><strong>{summary.undefined} / {rows * cols}</strong>
+          {summary.undefined > 0 && <>
+            <span>Undefined grid points</span><strong>{summary.undefined} / {rows * cols}</strong>
+          </>}
         </div>
       </section>}
       {/* ── 剖面图（2026-08-25 起注释停用：热力图已完整展示 r 分布，单行剖面价值有限）──

@@ -669,29 +669,6 @@
 .overview-row > .result-col:first-child > .result-card,
 .overview-row > .result-col:last-child > .result-card:last-child { flex: 1; }
 
-.focus-series-chart { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; }
-.focus-series-axis-label {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  justify-self: center;
-  color: #666;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.focus-series-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 20px;
-  margin: 6px 0 16px;
-  font-size: 12px;
-}
-.focus-series-legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.focus-series-legend i { display: inline-block; width: 20px; border-top: 2px solid currentColor; }
-.focus-series-truth { color: #1a478a; }
-.focus-series-prediction { color: #e63946; }
-.focus-series-prediction i { border-top-style: dashed; }
-
 /* --- CIO 链路诊断 --- */
 .cio-figure-grid {
   display: grid;
@@ -1151,11 +1128,80 @@
    整体比例 101×1.2 : 81 ≈ 1.50:1，与 plot_our/2007.png 的横版观感一致 */
 .mini-cell { aspect-ratio: 1.2 / 1; cursor: pointer; transition: opacity .15s; }
 .mini-cell:hover { opacity: 0.7; }
-.rainfall-region-controls { margin: 8px 0; font-size: .875rem; }
-.rainfall-region-controls p { margin: 0 0 6px; }
-.rainfall-region-controls > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
-.rainfall-region-header .result-title { margin: 0; }
-.rainfall-region-header .styled-select { width: min(100%, 145px); }
+.rainfall-region-card { container-type: inline-size; }
+.rainfall-region-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(108px, 132px);
+  gap: 12px;
+  margin-bottom: 5px;
+}
+.rainfall-region-header .result-title { margin: 0; font-size: clamp(18px, 3.5cqw, 22px); line-height: 1.25; }
+.rainfall-region-header .styled-select { grid-column: 2; width: 100%; }
+.rainfall-region-extent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 11px;
+  color: #576d7b;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.rainfall-region-extent button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #326475;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.rainfall-region-chart { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e4edf0; }
+.rainfall-chart-plot { height: clamp(232px, 48cqw, 330px); }
+.rainfall-chart-header, .rainfall-region-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  color: #576d7b;
+  font-size: 12px;
+}
+.rainfall-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 13px; color: #344f5e; }
+.rainfall-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.rainfall-chart-legend i { width: 16px; border-top: 2px solid #1a478a; }
+.rainfall-chart-legend span + span i { border-top: 2px dashed #e63946; }
+.rainfall-region-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2.25fr);
+  margin-top: 12px;
+  border: 1px solid #e4edf0;
+  border-radius: 8px;
+  background: #f5f8fa;
+}
+.rainfall-region-metrics section { min-width: 0; padding: 10px 12px 12px; }
+.rainfall-region-metrics section + section { border-left: 1px solid #dce7ec; }
+.rainfall-region-metrics h4 { margin: 0 0 8px; color: #24566a; font-size: 12px; }
+.rainfall-region-metrics dl { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; margin: 0; }
+.rainfall-region-metrics dt { color: #576d7b; font-size: 11px; }
+.rainfall-region-metrics dt small { font-size: 10px; }
+.rainfall-region-metrics dd {
+  margin: 2px 0 0;
+  color: #1a478a;
+  font-size: clamp(14px, 3.25cqw, 19px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.rainfall-region-footer { margin-top: 12px; }
+.rainfall-region-footer p { flex: 1 1 270px; margin: 0; font-size: 14px; line-height: 1.5; }
+.rainfall-region-footer .export-btn { margin-left: auto; text-decoration: none; }
+
+@container (max-width: 438px) {
+  .rainfall-region-metrics { grid-template-columns: minmax(0, 1fr); }
+  .rainfall-region-metrics section + section { border-left: 0; border-top: 1px solid #dce7ec; }
+}
+
 .rainfall-selection-outline {
   fill: #47838b;
   fill-opacity: .12;
@@ -1491,18 +1537,12 @@
 }
 
 /* 重点区域曲线与评价指标共用一张卡片。 */
-.focus-evaluation-groups { display: grid; gap: 12px; margin-top: 16px; }
 .focus-evaluation-group { padding: 12px; background: #f5f8fc; border-radius: 8px; }
 .focus-evaluation-group h4 { margin: 0 0 10px; font-size: 12px; color: #24566a; }
-.focus-metrics { display: grid; gap: 10px; }
-.focus-metric { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; }
-.focus-metric span, .focus-metric small { font-size: 11px; color: #687b8c; }
-.focus-metric strong { font-size: 16px; color: #1a478a; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .model-run-details summary { cursor: pointer; margin-bottom: 0; display: list-item; }
 .model-run-details[open] summary { margin-bottom: 16px; }
 @container workspace (max-width: 600px) {
   .result-header { flex-wrap: wrap; gap: 10px; }
-  .focus-metric strong { font-size: 15px; }
   .projection-slider-row { grid-template-columns: 1fr auto; gap: 8px; }
   .projection-slider-row input { grid-column: 1 / -1; grid-row: 2; }
   .projection-contribution-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Brush, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Brush, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { loadRainfallRegion } from '../staticMode';
 import { rainfallBoundsLabel } from '../utils/rainfallPoint';
 import StyledSelect from './StyledSelect';
@@ -41,6 +41,8 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
 
   if (!selection && !focus) return null;
   const regionName = region === 'custom' ? 'Custom region' : region === 'eastasia' ? 'East Asia' : 'South China';
+  const extent = region === 'custom' ? rainfallBoundsLabel(bounds)
+    : region === 'eastasia' ? '100–125°E, 20–40°N' : '112–121°E, 23–27°N';
   const data = bounds ? current?.data : focus;
   const chartData = data?.pred.map((prediction, index) => ({
     day: index + 1,
@@ -49,7 +51,7 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
     truth: (bounds ? data.real : data.truth)?.[index] ?? null,
   }));
 
-  return <section className="result-card" aria-busy={!data && !current?.error}>
+  return <section className="result-card rainfall-region-card" aria-busy={!data && !current?.error}>
     <div className="result-header rainfall-region-header">
       <h3 className="result-title">{regionName} prediction &amp; observation</h3>
       {selection && <StyledSelect ariaLabel="Rainfall region" variant="light" value={region}
@@ -59,58 +61,66 @@ export default function RainfallRegionResult({ year, lead, selection, focus, foc
         <option value="custom" disabled={!selection.customBounds}>Custom region</option>
       </StyledSelect>}
     </div>
-    {selection && <div className="rainfall-region-controls">
-      <p>Click to select a grid point. Drag to average rainfall over a rectangle.</p>
-      {region === 'custom' && <div>
-        <span role="status">{rainfallBoundsLabel(bounds)}</span>
-        <button type="button" className="export-btn" onClick={() => selection.onBounds(null)}>Clear region</button>
-      </div>}
-    </div>}
+    <div className="rainfall-region-extent">
+      <span role="status">{extent}</span>
+      {region === 'custom' && <button type="button" onClick={() => selection.onBounds(null)}>Clear region</button>}
+    </div>
     {data ? <div data-region-result={key || 'south-china'} data-aggregation-ms={data.aggregationMs}>
-      <div className="focus-series-chart" key={region}>
-        <div className="focus-series-axis-label">Area-mean rainfall anomaly (mm/day)</div>
-        <ResponsiveContainer width="100%" height={250}>
-          <LineChart data={chartData} margin={{ top: 14, right: 16, bottom: 14, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="day" ticks={[1, 15, 29, 43, 57, 71, 85, 99, 112]} minTickGap={24} height={60} tickMargin={8} label={{ value: 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }} fontSize={11} />
-            <YAxis width={38} fontSize={11} />
-            <Tooltip labelFormatter={(_, entries) => entries?.[0]?.payload?.date || '—'} formatter={value => value == null ? '—' : String(value)} />
-            <Line type="monotone" dataKey="truth" name="Area-mean observation" stroke="#1a478a" dot={false} strokeWidth={2} />
-            <Line type="monotone" dataKey="prediction" name="Area-mean prediction" stroke="#e63946" dot={false} strokeWidth={2} strokeDasharray="4 2" />
-            <Brush dataKey="day" height={20} travellerWidth={8} stroke="#47838b" />
-          </LineChart>
-        </ResponsiveContainer>
+      <div className="rainfall-region-chart" key={region}>
+        <div className="rainfall-chart-header">
+          <span>Area-mean anomaly (mm/day)</span>
+          <div className="rainfall-chart-legend" aria-label="Area-mean legend">
+            <span><i />Observation</span>
+            <span><i />Prediction</span>
+          </div>
+        </div>
+        <div className="rainfall-chart-plot">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData} margin={{ top: 8, right: 14, bottom: 2, left: 0 }}>
+              <CartesianGrid vertical={false} stroke="#e3ebef" />
+              <XAxis dataKey="day" ticks={[1, 15, 29, 43, 57, 71, 85, 99, 112]} minTickGap={18}
+                height={44} tickMargin={6} tickLine={false} axisLine={{ stroke: '#aebec7' }}
+                label={{ value: 'Time step', position: 'insideBottom', offset: 7, fill: '#576d7b', fontSize: 11 }}
+                tick={{ fill: '#576d7b', fontSize: 11 }} />
+              <YAxis width={31} tickMargin={6} tickLine={false} axisLine={false} tick={{ fill: '#576d7b', fontSize: 11 }} />
+              <ReferenceLine y={0} stroke="#aebec7" />
+              <Tooltip labelFormatter={(_, entries) => entries?.[0]?.payload?.date || '—'} formatter={value => Number.isFinite(value) ? value.toFixed(3) : '—'} />
+              <Line type="monotone" dataKey="truth" name="Area-mean observation" stroke="#1a478a" dot={false} strokeWidth={2} isAnimationActive={false} />
+              <Line type="monotone" dataKey="prediction" name="Area-mean prediction" stroke="#e63946" dot={false} strokeWidth={2} strokeDasharray="4 2" isAnimationActive={false} />
+              <Brush dataKey="day" height={13} travellerWidth={7} fill="#f6fafb" stroke="#789ba8" />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
       </div>
-      <div className="focus-series-legend" aria-label="Area-mean legend">
-        <span className="focus-series-truth"><i />Area-mean observation</span>
-        <span className="focus-series-prediction"><i />Area-mean prediction</span>
-      </div>
-      <div className="focus-evaluation-groups">
-        <section className="focus-evaluation-group">
-          <h4>Area-mean series metrics</h4>
-          <div className="focus-metrics">
+      <div className="rainfall-region-metrics">
+        <section>
+          <h4>Area-mean series</h4>
+          <dl>
             {[
               ['Pearson r', bounds ? data.r : data.seriesR, ''],
               ['RMSE', data.rmse, 'mm/day'],
               ['MAE', data.mae, 'mm/day'],
-            ].map(([label, value, unit]) => <div className="focus-metric" key={label}>
-              <span>{label}</span><strong>{metric(value)}</strong>{unit && <small>{unit}</small>}
+            ].map(([label, value, unit]) => <div key={label}>
+              <dt>{label} {unit && <small>{unit}</small>}</dt><dd>{metric(value)}</dd>
             </div>)}
-          </div>
+          </dl>
         </section>
-        <section className="focus-evaluation-group">
-          <h4>Grid-point metrics</h4>
-          <div className="prediction-summary">
-            <span>Mean grid-point r</span><strong>{metric(data.meanPointR)}</strong>
-            <span>Defined grid points</span><strong>{data.definedPointR} / {data.definedPointR + data.undefinedPointR}</strong>
-          </div>
+        <section>
+          <h4>Grid-point skill</h4>
+          <dl>
+            <div><dt>Mean Pearson r</dt><dd>{metric(data.meanPointR)}</dd></div>
+            <div><dt>Defined points</dt><dd>{data.definedPointR} / {data.definedPointR + data.undefinedPointR}</dd></div>
+          </dl>
         </section>
       </div>
-      {bounds
-        ? <button type="button" className="export-btn" onClick={() => downloadSeries(year, lead, bounds, data)}>Download region CSV</button>
-        : <a className="download-prediction-btn" href={focusDownloadUrl} download>Download daily South China CSV</a>}
     </div> : <p className="static-demo-note" role="status">
       {current?.error ? `Region series unavailable. ${current.error}` : 'Loading the selected region…'}
     </p>}
+    <div className="rainfall-region-footer">
+      {selection && <p>Click to select a grid point. Drag to average rainfall over a rectangle.</p>}
+      {data && (bounds
+        ? <button type="button" className="export-btn" onClick={() => downloadSeries(year, lead, bounds, data)}>Download CSV</button>
+        : <a className="export-btn" href={focusDownloadUrl} download>Download CSV</a>)}
+    </div>
   </section>;
 }
