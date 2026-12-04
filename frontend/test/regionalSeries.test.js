@@ -57,6 +57,34 @@ test('truth conflicts and aborted selections are not hidden by a static fallback
   } }), { name: 'AbortError' });
 });
 
+test('custom comparison accepts common missing dates and requires the exact rectangle', async () => {
+  const bounds = { i0: 16, i1: 24, j0: 48, j1: 64 };
+  const custom = { ...selection, region: 'custom', bounds };
+  const data = fixture();
+  data.region = { id: 'custom', bounds: { ...bounds }, label: 'Test rectangle' };
+  data.commonFiniteCells = Array(112).fill(153);
+  data.commonFiniteCells[0] = 0;
+  data.coverage = { minimumSharedGridpointsPerSample: 0, maximumSharedGridpointsPerSample: 153 };
+  Object.assign(data.samples[0], { observation: null, LSTM: null, ASTGRN: null, STDN: null });
+  data.metrics.forEach(row => { row.sampleCount = 111; });
+  const requested = [];
+  const actual = await loadRegionalSeries(custom, { apiBase: 'https://example.test', fetchImpl: async url => {
+    requested.push(new URL(url));
+    return Response.json(data);
+  } });
+  assert.equal(requested[0].searchParams.get('j1'), '64');
+  assert.equal(actual.samples[0].STDN, null);
+  assert.ok(buildRegionalSeriesCsv(actual).includes('1,2018-06-02,,,,,0\r\n'));
+  assert.throws(() => validateRegionalSeries(actual, { ...custom, bounds: { ...bounds, j1: 65 } }), /do not match/);
+  actual.samples[0].LSTM = 2;
+  assert.throws(() => validateRegionalSeries(actual, custom), /do not match/);
+  await assert.rejects(loadRegionalSeries(custom, { fetchImpl: async () => {
+    requested.push(null);
+    return Response.json({ detail: 'No custom source arrays' }, { status: 404 });
+  } }), /No custom source arrays/);
+  assert.equal(requested.length, 2);
+});
+
 test('default curve metrics independently match the four plotted series after spatial averaging', () => {
   for (const region of ['focus', 'eastasia']) {
     const data = JSON.parse(readFileSync(new URL(`../public/demo-data/regional-model-series/2018-pre5_${region}.json`, import.meta.url), 'utf8'));

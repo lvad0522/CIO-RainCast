@@ -1196,6 +1196,19 @@
 .rainfall-region-footer { margin-top: 12px; }
 .rainfall-region-footer p { flex: 1 1 270px; margin: 0; font-size: 14px; line-height: 1.5; }
 .rainfall-region-footer .export-btn { margin-left: auto; text-decoration: none; }
+.rainfall-region-footer .export-btn[aria-pressed="true"] { background: #e5f0f2; }
+.rainfall-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  color: #576d7b;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rainfall-coverage strong { color: #24566a; }
+.rainfall-comparison-note { margin: 10px 0 0; color: #576d7b; font-size: 12px; }
+.rainfall-region-card .regional-model-comparison { margin-top: 12px; }
 
 @container (max-width: 438px) {
   .rainfall-region-metrics { grid-template-columns: minmax(0, 1fr); }
