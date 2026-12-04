@@ -1,7 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { getHeatColor } from '../utils/heatColor';
-import { rainfallBoundsLabel, rainfallGridBounds, rainfallGridPoint } from '../utils/rainfallPoint';
+import { rainfallGridPoint, rainfallGridRect } from '../utils/rainfallPoint';
 import GridPointTooltip from './GridPointTooltip';
+import useRainfallMapSelection from './useRainfallMapSelection';
 
 // 剖面图已注释停用（2026-08-25：热力图已完整展示 r 分布，单行剖面价值有限）；
 // 如需恢复，取消本行注释并还原下方 barData / selectedI / cross-section 区块
@@ -204,9 +205,6 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
   const [geoData, setGeoData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [hovered, setHovered] = useState(null);
-  const [dragBounds, setDragBounds] = useState(null);
-  const drag = useRef(null);
-  const bounds = dragBounds ?? selectedBounds;
   const point = selectedPoint ?? (selected?.gridData === gridData ? selected : null);
   const hoverPoint = hovered?.gridData === gridData ? hovered : null;
   const hoverValue = hoverPoint ? gridData[hoverPoint.i][hoverPoint.j] : null;
@@ -238,42 +236,14 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
     // 点击仅联动时序图（整列红色高亮曾造成大红线，2026-08-25 已移除）
     if (onGridClick) onGridClick(i, j, region);
   };
+  const { drag, dragBounds, handlers } = useRainfallMapSelection(rows, cols,
+    handleCellClick, onRegionSelect, () => setHovered(null));
+  const bounds = dragBounds ?? selectedBounds;
   const handleMouseMove = event => {
     if (drag.current) return;
     const next = rainfallGridPoint(event.clientX, event.clientY,
       event.currentTarget.getBoundingClientRect(), rows, cols);
     if (next) setHovered({ ...next, gridData });
-  };
-  const eventPoint = event => rainfallGridPoint(event.clientX, event.clientY,
-    event.currentTarget.getBoundingClientRect(), rows, cols);
-  const startDrag = event => {
-    if (event.button !== 0 || drag.current) return;
-    const start = eventPoint(event);
-    if (!start) return;
-    drag.current = { start, x: event.clientX, y: event.clientY, id: event.pointerId };
-    setHovered(null);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const isDrag = (event, start) => Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5;
-  const moveDrag = event => {
-    const start = drag.current;
-    if (!start || event.pointerId !== start.id) return;
-    const point = eventPoint(event);
-    setDragBounds(point && isDrag(event, start) ? rainfallGridBounds(start.start, point) : null);
-  };
-  const cancelDrag = event => {
-    if (drag.current?.id !== event.pointerId) return;
-    drag.current = null;
-    setDragBounds(null);
-  };
-  const finishDrag = event => {
-    const start = drag.current;
-    if (!start || event.pointerId !== start.id) return;
-    const point = eventPoint(event);
-    cancelDrag(event);
-    if (!point) return;
-    if (isDrag(event, start)) onRegionSelect(rainfallGridBounds(start.start, point));
-    else handleCellClick(point.i, point.j);
   };
   const box = boxRect(gridData);
 
@@ -300,10 +270,7 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
           </div>
           <div className="heatmap-scroll" onMouseMove={handleMouseMove}
             style={onRegionSelect ? { touchAction: 'none', userSelect: 'none' } : undefined}
-            onPointerDown={onRegionSelect ? startDrag : undefined}
-            onPointerMove={onRegionSelect ? moveDrag : undefined}
-            onPointerUp={onRegionSelect ? finishDrag : undefined}
-            onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
+            {...handlers}
             onMouseLeave={() => setHovered(null)}>
             {/* 数组行号 i=0 为 20°N（南）、i=80 为 40°N（北）；翻转渲染使北在上（与论文/plot_our 一致） */}
             {[...smoothed].reverse().map((row, k) => {
@@ -357,17 +324,14 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
                 opacity={0.9}
                 vectorEffect="non-scaling-stroke"
               />
-              <rect
+              {!bounds && <rect
                 x={box.x} y={box.y} width={box.width} height={box.height}
                 fill="none"
                 stroke="#0057b8"
                 strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
-              />
-              {bounds && <rect x={bounds.j0} y={rows - 1 - bounds.i1}
-                width={bounds.j1 - bounds.j0 + 1} height={bounds.i1 - bounds.i0 + 1}
-                fill="#47838b" fillOpacity={0.12} stroke="#24566a" strokeWidth={2}
-                strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />}
+              />}
+              {bounds && <rect {...rainfallGridRect(bounds, rows)} className="rainfall-selection-outline" />}
               {point && <rect x={point.j} y={rows - 1 - point.i} width={1} height={1}
                 fill="none" stroke="#111" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
             </svg>
@@ -394,13 +358,6 @@ export default function SkillMap({ data, region, onGridClick, selectedPoint, sel
           <span>1.0</span>
         </div>
       </div>
-      {onRegionSelect && <div className="rainfall-region-controls">
-        <p>Click to select a grid point. Drag to average rainfall over a rectangle.</p>
-        {selectedBounds && <>
-          <div><button type="button" className="export-btn" onClick={() => onRegionSelect(null)}>Clear region</button></div>
-          <p role="status">Selected region · {rainfallBoundsLabel(selectedBounds)}</p>
-        </>}
-      </div>}
       {point && (() => {
         const value = gridData[point.i][point.j];
         const finite = Number.isFinite(value);

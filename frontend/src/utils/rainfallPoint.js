@@ -21,6 +21,10 @@ export function rainfallGridBounds(start, end) {
   };
 }
 
+export function rainfallGridRect({ i0, i1, j0, j1 }, rows) {
+  return { x: j0, y: rows - 1 - i1, width: j1 - j0 + 1, height: i1 - i0 + 1 };
+}
+
 export function rainfallBoundsLabel({ i0, i1, j0, j1 }) {
   const lon = j => (100 + j * .25).toFixed(2);
   const lat = i => (20 + i * .25).toFixed(2);

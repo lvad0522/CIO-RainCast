@@ -7,7 +7,6 @@ import TimeSeriesChart from './components/TimeSeriesChart';
 // import ModelCompareChart from './components/ModelCompareChart';
 import DatasetEvaluation from './components/DatasetEvaluation';
 import AnnualModelComparison from './components/AnnualModelComparison';
-import RainfallRegionResult from './components/RainfallRegionResult';
 import RegionalModelComparison from './components/RegionalModelComparison';
 import CioProjectionResult from './components/CioProjectionResult';
 import NormalizationPanel from './components/NormalizationPanel';
@@ -19,6 +18,7 @@ const API_BASE = import.meta.env.VITE_DATA_API_BASE || import.meta.env.VITE_API_
 const defaults = initialCase(window.location.search);
 // 2026-10-15 按 PM 要求：初始「Selected grid · rainfall time series」取 113.25°E, 25.25°N（行 21 / 列 53）。
 const DEFAULT_GRID = { i: 21, j: 53 };
+const EAST_ASIA_BOUNDS = { i0: 0, i1: 80, j0: 0, j1: 100 };
 // 2026-10-15 按 PM 要求：区域时序卡沿用与 reference EOF1 卡同款的开关，暂时隐藏；恢复时置 true。
 const SHOW_REGIONAL_MODEL_COMPARISON = false;
 
@@ -38,7 +38,8 @@ export default function App() {
   const [selectedFold, setSelectedFold] = useState(null);
   const [comparisonRegion, setComparisonRegion] = useState(() => initialComparisonRegion(window.location.search));
   const [grid, setGrid] = useState(DEFAULT_GRID);
-  const [regionBounds, setRegionBounds] = useState(null);
+  const [rainRegion, setRainRegion] = useState('focus');
+  const [customBounds, setCustomBounds] = useState(null);
   const [rainTimeIndex, setRainTimeIndex] = useState(0);
   const [gridLoading, setGridLoading] = useState(false);
   // 静态演示站：当前组合是否带逐日场与格点序列（普通构建恒为 null，不参与判断）。
@@ -124,6 +125,17 @@ export default function App() {
   // 静态演示站：数据集里每个组合都带逐日场/格点序列；只有烘焙时没写完整层的
   // 数据集才会把 caseInfo.full 置为 false。普通构建 caseInfo 为 null → 全放开。
   const dailyAvailable = !caseInfo || caseInfo.full;
+  const selectedBounds = rainRegion === 'custom' ? customBounds
+    : rainRegion === 'eastasia' ? EAST_ASIA_BOUNDS : null;
+  const selectBounds = bounds => {
+    setCustomBounds(bounds);
+    setRainRegion(bounds ? 'custom' : 'focus');
+  };
+  const selectionAvailable = isStaticMode() && dailyAvailable;
+  const rainfallSelection = selectionAvailable ? {
+    point: grid, bounds: selectedBounds, region: rainRegion, customBounds,
+    onPoint: handleGridClick, onBounds: selectBounds, onRegion: setRainRegion,
+  } : null;
 
   return <div className="app" lang="en">
     <aside className="sidebar">
@@ -169,9 +181,9 @@ export default function App() {
         <h2 className="chain-stage-heading">03 / East Asian rainfall · {results.year} · lead time = {results.lead.replace(/^pre/, '')}</h2>
         <div className="result-row overview-row">
           <div className="result-col"><SkillMap key={`${results.year}-${results.lead}`}
-            data={results.skillMap} region="eastasia" selectedPoint={grid} selectedBounds={regionBounds}
+            data={results.skillMap} region="eastasia" selectedPoint={grid} selectedBounds={selectedBounds}
             onGridClick={dailyAvailable ? handleGridClick : undefined}
-            onRegionSelect={isStaticMode() && dailyAvailable ? setRegionBounds : undefined} /></div>
+            onRegionSelect={selectionAvailable ? selectBounds : undefined} /></div>
           <div className="result-col">
             {/* <ModelCompareChart data={results.s2s} /> */}
             <AnnualModelComparison year={results.year} lead={results.lead} apiBase={API_BASE}
@@ -184,8 +196,6 @@ export default function App() {
           : <p className="static-demo-note" role="status">{gridLoading
             ? 'Loading the selected grid time series…'
             : 'The selected grid series could not be loaded. Retry the case or select another cell.'}</p>}
-        {regionBounds && isStaticMode() && dailyAvailable && <RainfallRegionResult
-          year={results.year} lead={results.lead} bounds={regionBounds} />}
         {SHOW_REGIONAL_MODEL_COMPARISON && <RegionalModelComparison year={results.year} lead={results.lead} apiBase={API_BASE}
           selectedRegion={comparisonRegion} onRegionChange={setComparisonRegion} />}
         {!dailyAvailable && <p className="static-demo-note" role="status">
@@ -193,7 +203,8 @@ export default function App() {
         </p>}
         {dailyAvailable
           ? <DatasetEvaluation key={`${results.year}-${results.lead}-${selectedFold}`} year={results.year}
-            lead={results.lead} fold={selectedFold} timeIndex={rainTimeIndex} onTimeIndexChange={setRainTimeIndex} />
+            lead={results.lead} fold={selectedFold} timeIndex={rainTimeIndex} onTimeIndexChange={setRainTimeIndex}
+            rainfallSelection={rainfallSelection} />
           : <p className="static-demo-note" role="status">
             The evaluation panel (daily prediction / observation / error fields and downloads) is missing from this static demo dataset.
           </p>}

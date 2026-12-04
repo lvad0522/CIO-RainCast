@@ -38,7 +38,7 @@ async function componentCode(entry) {
           'export const useXAxisInverseDataSnapScale = () => x => 2000 + Math.round((x - 60) / 20);',
         ].join('\n');
         if (name.endsWith('.css')) return '';
-        if (name === './staticMode') return 'export const staticCaseInfo = async () => ({full: true}); export const isStaticMode = () => false;';
+        if (name === './staticMode') return 'export const staticCaseInfo = async () => ({full: true}); export const isStaticMode = () => globalThis.staticMode;';
         return `export default ${JSON.stringify(name.split('/').at(-1))};`;
       },
     }],
@@ -52,7 +52,7 @@ const skillMapCode = await componentCode('../src/components/SkillMap.jsx');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const sameDeps = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
-function harness(code, fetch = async () => {}) {
+function harness(code, fetch = async () => {}, staticMode = false) {
   const slots = [];
   let cursor = 0;
   let effects = [];
@@ -79,7 +79,7 @@ function harness(code, fetch = async () => {}) {
     },
   };
   const module = { exports: {} };
-  vm.runInNewContext(code, { module, exports: module.exports, hooks, fetch,
+  vm.runInNewContext(code, { module, exports: module.exports, hooks, fetch, staticMode,
     window: { location: { search: '?year=2018&pre=5' } },
     URLSearchParams, AbortController, queueMicrotask, console });
   return {
@@ -104,7 +104,7 @@ const coordinates = tree => {
   return [point.i, point.j];
 };
 
-async function app(intercept = () => undefined) {
+async function app(intercept = () => undefined, staticMode = false) {
   const requests = [];
   const instance = harness(appCode, async (path, options) => {
     const url = new URL(path, 'http://test.local');
@@ -119,7 +119,7 @@ async function app(intercept = () => undefined) {
           source: `${q.get('year')}/${q.get('lead')}/${q.get('i')}/${q.get('j')}` }
         : { jobId: 'fixture' };
     return { ok: true, json: async () => body };
-  });
+  }, staticMode);
   instance.render();
   await flush();
   return { ...instance, requests };
@@ -146,6 +146,38 @@ test('keeps the manually selected cell when switching lead time and then year', 
   tree = page.render();
   assert.deepEqual(coordinates(tree), [21, 61]);
   assert.equal(find(tree, 'TimeSeriesChart').props.data.source, '2016/pre7/21/61');
+});
+
+test('both rainfall maps share edits to the grid point and region across case changes', async () => {
+  const page = await app(undefined, true);
+  const daily = () => find(page.render(), 'DatasetEvaluation').props;
+  const map = () => find(page.render(), 'SkillMap').props;
+  const bounds = { i0: 16, i1: 24, j0: 48, j1: 64 };
+  assert.equal(daily().rainfallSelection.region, 'focus');
+
+  map().onRegionSelect(bounds);
+  assert.equal(daily().rainfallSelection.bounds, bounds);
+  await daily().rainfallSelection.onPoint(21, 61);
+  assert.deepEqual(coordinates(page.render()), [21, 61]);
+  await map().onGridClick(21, 53);
+  assert.equal(daily().rainfallSelection.point.j, 53);
+
+  daily().rainfallSelection.onRegion('eastasia');
+  assert.equal(map().selectedBounds.j1, 100);
+  assert.equal(daily().rainfallSelection.customBounds, bounds);
+  daily().rainfallSelection.onRegion('custom');
+  assert.equal(map().selectedBounds, bounds);
+  daily().onTimeIndexChange(88);
+  find(page.render(), 'ParamPanel').props.onChange('leadTime', 'pre7');
+  await explore(page.render()).props.onClick();
+  assert.equal(daily().timeIndex, 88);
+  assert.equal(daily().rainfallSelection.bounds, bounds);
+  assert.deepEqual(coordinates(page.render()), [21, 53]);
+
+  daily().rainfallSelection.onBounds(null);
+  assert.equal(map().selectedBounds, null);
+  assert.equal(daily().rainfallSelection.region, 'focus');
+  assert.deepEqual(coordinates(page.render()), [21, 53]);
 });
 
 test('a failed selected-cell request retains the marker and never uses the legacy fallback', async () => {

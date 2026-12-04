@@ -1153,7 +1153,17 @@
 .mini-cell:hover { opacity: 0.7; }
 .rainfall-region-controls { margin: 8px 0; font-size: .875rem; }
 .rainfall-region-controls p { margin: 0 0 6px; }
-.rainfall-region-controls > div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.rainfall-region-controls > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rainfall-region-header .result-title { margin: 0; }
+.rainfall-region-header .styled-select { width: min(100%, 145px); }
+.rainfall-selection-outline {
+  fill: #47838b;
+  fill-opacity: .12;
+  stroke: #24566a;
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+}
 /* 选中高亮已移除（2026-08-25：整列红边连成大红线，视觉突兀；点击仅联动时序图） */
 /* .mini-cell.selected { outline: 2px solid #e63946; outline-offset: -1px; z-index: 1; } */
 /* 0.5 等值线 + 蓝框 overlay：覆盖整个格点区，不拦截点击（2026-08-28） */

@@ -1,11 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import {
-  Brush, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from 'recharts';
 import { getHeatColor } from '../utils/heatColor';
 import { rainfallScaleMax } from '../utils/rainfallScale';
-import { rainfallGridPoint } from '../utils/rainfallPoint';
+import { rainfallGridPoint, rainfallGridRect } from '../utils/rainfallPoint';
 import GridPointTooltip from './GridPointTooltip';
+import RainfallRegionResult from './RainfallRegionResult';
+import useRainfallMapSelection from './useRainfallMapSelection';
 import { isStaticMode, staticAssetUrl } from '../staticMode';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '';
@@ -116,7 +115,7 @@ function focusBox(rows, cols) {
   return { x, y, width: right - x, height: bottom - y };
 }
 
-function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = null, contourLabel = '0.5 mm/day contour', showContour = true }) {
+function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = null, bounds, contourLabel = '0.5 mm/day contour', showContour = true }) {
   const box = focusBox(rows, cols);
   return (
     <div className="prediction-map-shell">
@@ -159,7 +158,7 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
               vectorEffect="non-scaling-stroke"
             />
             )}
-            <rect
+            {!bounds && <rect
               x={box.x}
               y={box.y}
               width={box.width}
@@ -168,7 +167,8 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
               stroke="#0057b8"
               strokeWidth={1.5}
               vectorEffect="non-scaling-stroke"
-            />
+            />}
+            {bounds && <rect {...rainfallGridRect(bounds, rows)} className="rainfall-selection-outline" />}
             {selectedPoint && (
               <rect
                 x={selectedPoint.j}
@@ -192,13 +192,13 @@ function GeoHeatmapFrame({ children, data, rows, cols, geoData, selectedPoint = 
       </div>
       <div className="geo-overlay-key">
         {showContour && <><span className="geo-key-line geo-key-contour" />{contourLabel}</>}
-        <span className="geo-key-line geo-key-focus" />South China (112–121°E, 23–27°N)
+        {!bounds && <><span className="geo-key-line geo-key-focus" />South China (112–121°E, 23–27°N)</>}
       </div>
     </div>
   );
 }
 
-export default function LivePredictionResult({ job, apiRoot, showSkill = true, showRunSummary = true, initialColorScale = 'shared', showColorScaleControl = false, children, timeIndex: selectedTimeIndex, onTimeIndexChange }) {
+export default function LivePredictionResult({ job, apiRoot, showSkill = true, showRunSummary = true, initialColorScale = 'shared', showColorScaleControl = false, children, timeIndex: selectedTimeIndex, onTimeIndexChange, rainfallSelection, year, lead }) {
   const [localTimeIndex, setLocalTimeIndex] = useState(0);
   const timeIndex = Math.min(111, Math.max(0, selectedTimeIndex ?? localTimeIndex));
   const setTimeIndex = onTimeIndexChange ?? setLocalTimeIndex;
@@ -224,7 +224,11 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
     ? loadedFrame : null;
   const frame = caseFrame?.timeIndex === timeIndex ? caseFrame : null;
   const rainfallCaseKey = `${root}|${job.jobId}`;
-  const rainfallPoint = selectedRainfallGrid?.caseKey === rainfallCaseKey ? selectedRainfallGrid : null;
+  const rainfallPoint = rainfallSelection?.point ?? (selectedRainfallGrid?.caseKey === rainfallCaseKey ? selectedRainfallGrid : null);
+  const rows = caseFrame?.rows || MAP_ROWS;
+  const cols = caseFrame?.cols || MAP_COLS;
+  const { drag, dragBounds, handlers } = useRainfallMapSelection(rows, cols, rainfallSelection?.onPoint,
+    caseFrame ? rainfallSelection?.onBounds : undefined, () => setHoveredRainfallGrid(null));
   const hoverPoint = hoveredRainfallGrid?.caseKey === rainfallCaseKey && frame ? hoveredRainfallGrid : null;
   const rainfallValueLabel = view === 'error' ? 'Error (P − O)' : VIEW_LABELS[view];
   const pointValue = point => {
@@ -232,7 +236,7 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
     return !frame ? 'Loading…' : Number.isFinite(value) ? `${value.toFixed(3)} mm/day` : 'No data';
   };
   const inspectRainfallPoint = (event, select = false) => {
-    if (!frame) return;
+    if (!frame || drag.current) return;
     const point = rainfallGridPoint(event.clientX, event.clientY,
       event.currentTarget.getBoundingClientRect(), frame.rows, frame.cols);
     if (!point) return;
@@ -408,12 +412,6 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
 
   const focus = focusRegion?.jobId === job.jobId ? focusRegion.data : null;
   const rainfallDate = focus?.dates?.[timeIndex];
-  const focusChartData = (focus?.pred || []).map((value, index) => ({
-    day: index + 1,
-    date: focus?.dates?.[index] || `Day ${index + 1}`,
-    prediction: value,
-    truth: focus?.truth?.[index] ?? null,
-  }));
   const result = job.result || {};
 
   const projection = job.projection || {};
@@ -510,19 +508,22 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
             ) : null}
             <GeoHeatmapFrame
               data={frame?.data}
-              rows={frame?.rows || MAP_ROWS}
-              cols={frame?.cols || MAP_COLS}
+              rows={rows}
+              cols={cols}
               geoData={geoData}
               showContour={false}
               selectedPoint={rainfallPoint}
+              bounds={dragBounds ?? rainfallSelection?.bounds}
             >
               <canvas
                 ref={canvasRef}
                 className="prediction-canvas rainfall-inspect-canvas"
                 aria-label="Rainfall anomaly map"
+                style={rainfallSelection ? { touchAction: 'none', userSelect: 'none' } : undefined}
+                {...handlers}
                 onMouseMove={event => inspectRainfallPoint(event)}
                 onMouseLeave={() => setHoveredRainfallGrid(null)}
-                onClick={event => inspectRainfallPoint(event, true)}
+                onClick={rainfallSelection ? undefined : event => inspectRainfallPoint(event, true)}
               />
               <GridPointTooltip point={hoverPoint} label={rainfallValueLabel}
                 value={hoverPoint ? pointValue(hoverPoint) : null} />
@@ -536,7 +537,7 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
             </div>
             {rainfallPoint && <div className="pearson-point-readout rainfall-point-readout" role="status" aria-label="Selected rainfall grid point">
               <span>Selected grid point</span>
-              <strong>{rainfallPoint.lon.toFixed(2)}°E, {rainfallPoint.lat.toFixed(2)}°N</strong>
+              <strong>{(100 + rainfallPoint.j * 25 / (cols - 1)).toFixed(2)}°E, {(20 + rainfallPoint.i * 20 / (rows - 1)).toFixed(2)}°N</strong>
               <span>{rainfallValueLabel}</span>
               <strong>{pointValue(rainfallPoint)}</strong>
             </div>}
@@ -588,59 +589,8 @@ export default function LivePredictionResult({ job, apiRoot, showSkill = true, s
           </div>
           */}
 
-          {focus && (
-            <div className="result-card">
-              <h3 className="result-title">South China prediction & observation</h3>
-              <></>
-              <div className="focus-series-chart">
-                <div className="focus-series-axis-label">Area-mean rainfall anomaly (mm/day)</div>
-                <ResponsiveContainer width="100%" height={250}>
-                <LineChart data={focusChartData} margin={{ top: 14, right: 16, bottom: 14, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="day" ticks={[1, 15, 29, 43, 57, 71, 85, 99, 112]} minTickGap={24} height={60} tickMargin={8} label={{ value: 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }} fontSize={11} />
-                  <YAxis width={38} fontSize={11} />
-                  <Tooltip labelFormatter={(_, entries) => entries?.[0]?.payload?.date || '—'} formatter={(value) => (value == null ? '—' : String(value))} />
-                  <Line type="monotone" dataKey="truth" name="Area-mean observation" stroke="#1a478a" dot={false} strokeWidth={2} />
-                  <Line type="monotone" dataKey="prediction" name="Area-mean prediction" stroke="#e63946" dot={false} strokeWidth={2} strokeDasharray="4 2" />
-                  <Brush dataKey="day" height={20} travellerWidth={8} stroke="#47838b" />
-                </LineChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="focus-series-legend" aria-label="Area-mean legend">
-                <span className="focus-series-truth"><i />Area-mean observation</span>
-                <span className="focus-series-prediction"><i />Area-mean prediction</span>
-              </div>
-              <div className="focus-evaluation-groups">
-                <section className="focus-evaluation-group">
-                  <h4>Area-mean series metrics</h4>
-                  <div className="focus-metrics">
-                    {[
-                      ['Pearson r', focus.seriesR, ''],
-                      ['RMSE', focus.rmse, 'mm/day'],
-                      ['MAE', focus.mae, 'mm/day'],
-                    ].map(([label, value, unit]) => (
-                      <div className="focus-metric" key={label}>
-                        <span>{label}</span>
-                        <strong>{value == null ? 'Undefined' : value}</strong>
-                        {unit && <small>{unit}</small>}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-                <section className="focus-evaluation-group">
-                  <h4>Grid-point metrics</h4>
-                  <div className="prediction-summary">
-                    <span>Mean grid-point r</span><strong>{focus.meanPointR == null ? 'Undefined' : focus.meanPointR}</strong>
-                    <span>Defined grid points</span><strong>{focus.definedPointR} / {focus.definedPointR + focus.undefinedPointR}</strong>
-                  </div>
-                </section>
-              </div>
-              <></>
-              <a className="download-prediction-btn" href={focusDownloadUrl || `${root}/download/focus-region`} download>
-                Download daily South China CSV
-              </a>
-            </div>
-          )}
+          <RainfallRegionResult year={year} lead={lead} selection={rainfallSelection} focus={focus}
+            focusDownloadUrl={focusDownloadUrl || `${root}/download/focus-region`} />
 
           {showRunSummary && <div className="result-card">
             <details className="model-run-details">

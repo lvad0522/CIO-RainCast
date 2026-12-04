@@ -38,7 +38,7 @@ function CustomLegend() {
   );
 }
 
-export default function TimeSeriesChart({ data, gridLabel, title = 'Selected grid · rainfall time series', details }) {
+export default function TimeSeriesChart({ data, gridLabel }) {
   const { real, pred } = data;
   const chartData = real.map((v, i) => ({
     day: i + 1,
@@ -54,11 +54,10 @@ export default function TimeSeriesChart({ data, gridLabel, title = 'Selected gri
   return (
     <div className="result-card">
       <h3 className="result-title">
-        {title}
+        Selected grid · rainfall time series
         <span className="region-badge">{gridLabel}</span>
       </h3>
       <p className="metric-note">Pearson r = {Number.isFinite(r) ? r.toFixed(3) : 'Undefined'}</p>
-      {details}
       <ResponsiveContainer width="100%" height={280}>
         <LineChart data={chartData} margin={{ top: 14, bottom: 20, left: 12, right: 20 }}>
           <CartesianGrid strokeDasharray="3 3" />

@@ -1,5 +1,5 @@
 // Include a cell on a date only when prediction and observation are both finite.
-export function aggregateRainfallRegion({ predict2, real2, rows, cols, steps }, bounds) {
+export function aggregateRainfallRegion({ predict2, real2, pearsonR, rows, cols, steps }, bounds) {
   const { i0, i1, j0, j1 } = bounds;
   if (![i0, i1, j0, j1].every(Number.isInteger) || i0 < 0 || j0 < 0
     || i0 > i1 || j0 > j1 || i1 >= rows || j1 >= cols
@@ -9,9 +9,16 @@ export function aggregateRainfallRegion({ predict2, real2, rows, cols, steps }, 
   const realSum = Array(steps).fill(0);
   const predSum = Array(steps).fill(0);
   const cells = Array(steps).fill(0);
+  let sumPointR = 0, definedPointR = 0;
   for (let i = i0; i <= i1; i += 1) {
     for (let j = j0; j <= j1; j += 1) {
-      const start = (i * cols + j) * steps;
+      const cell = i * cols + j;
+      const pointR = pearsonR?.[cell];
+      if (Number.isFinite(pointR)) {
+        sumPointR += pointR;
+        definedPointR += 1;
+      }
+      const start = cell * steps;
       for (let t = 0; t < steps; t += 1) {
         const observation = real2[start + t];
         const prediction = predict2[start + t];
@@ -27,7 +34,10 @@ export function aggregateRainfallRegion({ predict2, real2, rows, cols, steps }, 
   const pred = predSum.map((sum, t) => cells[t] ? sum / cells[t] : null);
   const pairs = real.flatMap((value, t) => value === null ? [] : [[value, pred[t]]]);
   const n = pairs.length;
-  if (!n) return { real, pred, cells, n, r: null, rmse: null, mae: null };
+  const meanPointR = definedPointR ? sumPointR / definedPointR : null;
+  const undefinedPointR = (i1 - i0 + 1) * (j1 - j0 + 1) - definedPointR;
+  const series = { real, pred, cells, n, meanPointR, definedPointR, undefinedPointR };
+  if (!n) return { ...series, r: null, rmse: null, mae: null };
   const mean = column => pairs.reduce((sum, pair) => sum + pair[column], 0) / n;
   const realMean = mean(0), predMean = mean(1);
   let cov = 0, realVar = 0, predVar = 0, squared = 0, absolute = 0;
@@ -40,7 +50,7 @@ export function aggregateRainfallRegion({ predict2, real2, rows, cols, steps }, 
   }
   const scale = Math.sqrt(realVar * predVar);
   return {
-    real, pred, cells, n, r: scale > 0 ? Math.max(-1, Math.min(1, cov / scale)) : null,
+    ...series, r: scale > 0 ? Math.max(-1, Math.min(1, cov / scale)) : null,
     rmse: Math.sqrt(squared / n), mae: absolute / n,
   };
 }
