@@ -2,7 +2,7 @@ import StyledSelect from './StyledSelect';
 import { useMemo, useState } from 'react';
 import {
   CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer,
-  Tooltip, XAxis, YAxis,
+  DefaultZIndexes, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea, useXAxisInverseDataSnapScale,
 } from 'recharts';
 import comparisonData from '../data/annualModelComparison.json';
 import CurrentModelMetrics from './CurrentModelMetrics';
@@ -49,6 +49,24 @@ function Marker({ cx, cy, method, size = 2.8, payload, onYearSelect }) {
     <circle cx={cx} cy={cy} r={8} fill="transparent" />
     {shape}
   </g>;
+}
+
+function YearClickArea({ onYearSelect }) {
+  const plot = usePlotArea();
+  const nearestYear = useXAxisInverseDataSnapScale();
+  if (!onYearSelect || !plot?.width || !nearestYear) return null;
+
+  const selectYear = event => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width) return;
+    const x = plot.x + (event.clientX - bounds.left) * plot.width / bounds.width;
+    const year = nearestYear(x);
+    if (comparisonData.years.includes(year)) onYearSelect(year);
+  };
+  return <ZIndexLayer zIndex={DefaultZIndexes.activeDot + 1}>
+    <rect {...plot} className="annual-year-click-area" fill="transparent"
+      aria-hidden="true" style={{ cursor: 'pointer' }} onClick={selectYear} />
+  </ZIndexLayer>;
 }
 
 function exportComparison(end, region) {
@@ -129,12 +147,13 @@ export default function AnnualModelComparison({ year, lead, apiBase = '', select
               strokeDasharray={STYLES[method].dash} strokeLinecap="round"
               dot={<Marker method={method} onYearSelect={onYearSelect} />} activeDot={<Marker method={method} size={4} onYearSelect={onYearSelect} />}
               connectNulls={false} isAnimationActive={false} />)}
+            <YearClickArea onYearSelect={onYearSelect} />
           </LineChart>
         </ResponsiveContainer>
       </div>
     </div>
     <p className="annual-comparison-coverage">{comparisonData.years.length * end} cases · Common valid correlation points</p>
-    <p className="annual-comparison-coverage">Click a point to fill Year, then use Explore results to load the case.</p>
+    <p className="annual-comparison-coverage">Click anywhere above a year to fill Year, then use Explore results to load the case.</p>
     <CurrentModelMetrics year={year} lead={lead} region={selectedRegion} apiBase={apiBase} />
   </section>;
 }

@@ -29,8 +29,13 @@ async function componentCode(entry) {
         if (name === 'react') return ['useState', 'useCallback', 'useEffect', 'useRef', 'useMemo']
           .map(key => `export const ${key} = (...args) => globalThis.hooks.${key}(...args);`).join('\n');
         if (name === 'react/jsx-runtime') return 'export const Fragment = "fragment"; export const jsx = (type, props) => ({type, props}); export const jsxs = jsx;';
-        if (name === 'recharts') return ['CartesianGrid', 'Line', 'LineChart', 'ReferenceLine', 'ResponsiveContainer', 'Tooltip', 'XAxis', 'YAxis']
-          .map(key => `export const ${key} = "${key}";`).join('\n');
+        if (name === 'recharts') return [
+          ...['CartesianGrid', 'Line', 'LineChart', 'ReferenceLine', 'ResponsiveContainer', 'Tooltip', 'XAxis', 'YAxis', 'ZIndexLayer']
+            .map(key => `export const ${key} = "${key}";`),
+          'export const DefaultZIndexes = { activeDot: 1200 };',
+          'export const usePlotArea = () => ({ x: 60, y: 10, width: 380, height: 200 });',
+          'export const useXAxisInverseDataSnapScale = () => x => 2000 + Math.round((x - 60) / 20);',
+        ].join('\n');
         if (name.endsWith('.css')) return '';
         if (name === './staticMode') return 'export const staticCaseInfo = async () => ({full: true}); export const isStaticMode = () => false;';
         return `export default ${JSON.stringify(name.split('/').at(-1))};`;
@@ -191,7 +196,19 @@ test('annual markers select only their actual year by click or keyboard', () => 
     assert.equal(invalid.props.onClick, undefined);
   }
   assert.deepEqual(selected, [2016, 2016, 2016, 2016, 2016, 2016]);
-  assert.equal(find(chart, 'LineChart').props.onClick, undefined, 'empty plot clicks do not select a year');
+});
+
+test('clicks away from the curves use only the horizontal position to prefill a year', () => {
+  const selected = [];
+  const chart = harness(annualCode).render({ year: 2018, lead: 'pre5', onYearSelect: year => selected.push(year) });
+  const clickArea = nodes(find(chart, 'LineChart')).find(node => node.type?.name === 'YearClickArea');
+  const rect = clickArea.type(clickArea.props).props.children;
+  const currentTarget = { getBoundingClientRect: () => ({ left: 100, width: 190 }) };
+  assert.equal(rect.props.height, 200);
+  rect.props.onClick({ clientX: 260, clientY: 15, currentTarget });
+  rect.props.onClick({ clientX: 260, clientY: 190, currentTarget });
+  rect.props.onClick({ clientX: 269, clientY: 190, currentTarget });
+  assert.deepEqual(selected, [2016, 2016, 2017]);
 });
 
 test('the map keeps the controlled marker while reading correlation from the new case', () => {
