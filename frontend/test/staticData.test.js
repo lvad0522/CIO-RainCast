@@ -222,6 +222,9 @@ test('the opening case and reported cases rebuild rainfall and CIO without an ex
       api(`/api/chain/jobs/${entry.jobId}/projection-preview?time_index=88`),
     ]).then(responses => Promise.all(responses.map(response => response.json())));
     assert.equal(series.pred.length, entry.steps, caseId);
+    const { dates } = JSON.parse(loadBytes(entry.files.datasetFocus));
+    assert.equal(series.dates.length, series.pred.length, caseId);
+    assert.deepEqual(series.dates, dates, caseId);
     assert.equal(rainfall.data.length, entry.rows, caseId);
     assert.equal(projection.stages.length, 3, caseId);
   }
@@ -265,6 +268,9 @@ test('remote requests switch sources and reject mismatched mirror data', async (
   const { manifest, fixtures } = loadDemoData();
   manifest.remoteMirrorBase = 'https://raw.githubusercontent.com/lvad0522/CIO-RainCast/test/';
   const entry = manifest.cases[fixtures.case];
+  const localAsset = pathname => pathname === `${DATA_ROOT}manifest.json`
+    ? Response.json(manifest)
+    : new Response(readFileSync(join(dataDir, pathname.slice(DATA_ROOT.length))));
   const blobs = new Map();
   entry.arrays = Object.fromEntries(Object.entries(fixtures.arrays).map(([key, path]) => {
     const blob = readFileSync(join(dataDir, path));
@@ -276,7 +282,7 @@ test('remote requests switch sources and reject mismatched mirror data', async (
   const attempted = [];
   const api = await apiWithFetch(async input => {
     const { origin, pathname } = new URL(input, pageOrigin);
-    if (origin === pageOrigin) return Response.json(manifest);
+    if (origin === pageOrigin) return localAsset(pathname);
     attempted.push(origin);
     if (origin === 'https://huggingface.co') {
       if (!allowOriginal) throw new TypeError('Failed to fetch');
@@ -296,7 +302,7 @@ test('remote requests switch sources and reject mismatched mirror data', async (
   // A new page uses the verified copy on its first request.
   const fromMirror = await apiWithFetch(async input => {
     const { origin, pathname } = new URL(input, pageOrigin);
-    if (origin === pageOrigin) return Response.json(manifest);
+    if (origin === pageOrigin) return localAsset(pathname);
     assert.equal(origin, 'https://raw.githubusercontent.com');
     return new Response(blobs.get(pathname.slice(new URL(manifest.remoteMirrorBase).pathname.length)));
   });
@@ -308,7 +314,7 @@ test('remote requests switch sources and reject mismatched mirror data', async (
   const failoverHosts = new Set();
   const fromContentsApi = await apiWithFetch(async (input, init) => {
     const url = new URL(input, pageOrigin);
-    if (url.origin === pageOrigin) return Response.json(manifest);
+    if (url.origin === pageOrigin) return localAsset(url.pathname);
     failoverHosts.add(url.hostname);
     if (url.origin !== 'https://api.github.com') throw new TypeError('Failed to fetch');
     assert.equal(url.searchParams.get('ref'), revision);
@@ -322,7 +328,7 @@ test('remote requests switch sources and reject mismatched mirror data', async (
   const lastResortHosts = new Set();
   const fromUpstream = await apiWithFetch(async input => {
     const url = new URL(input, pageOrigin);
-    if (url.origin === pageOrigin) return Response.json(manifest);
+    if (url.origin === pageOrigin) return localAsset(url.pathname);
     lastResortHosts.add(url.hostname);
     if (url.origin !== 'https://huggingface.co') throw new TypeError('Failed to fetch');
     return new Response(blobs.get(url.pathname.slice(new URL(manifest.remoteFallbackBase).pathname.length)));

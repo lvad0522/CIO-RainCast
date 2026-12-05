@@ -5,7 +5,7 @@
 // 模型名由 App 经 `model` prop 注入（跟随后端 /api/run 的 model 字段）。
 import { Fragment, useEffect, useState } from 'react';
 import {
-  CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Brush, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '';
@@ -16,7 +16,7 @@ function formatValue(value) {
 }
 
 export default function NormalizationPanel({ job, apiBase = API_BASE, model = 'LSTM' }) {
-  const [window_, setWindow] = useState(null);
+  const [series, setSeries] = useState(null);
   const [error, setError] = useState(null);
   const normalization = job?.normalization || {};
   const selectedRange = normalization.selectedRange || [];
@@ -32,12 +32,17 @@ export default function NormalizationPanel({ job, apiBase = API_BASE, model = 'L
         }
         return payload;
       })
-      .then(payload => { if (alive) setWindow(payload.normalizedWindow || []); })
+      .then(payload => {
+        if (alive) setSeries({ values: payload.normalizedWindow || [], dates: payload.targetWindow?.dates });
+      })
       .catch((reason) => { if (alive) setError(reason.message || 'Unable to load normalized input'); });
     return () => { alive = false; };
   }, [job?.jobId, apiBase]);
 
-  const chartData = (window_ || []).map((value, index) => ({ index: index + 1, value }));
+  const { values = [], dates } = series ?? {};
+  const hasDates = dates?.length === values.length;
+  const tickFormatter = hasDates ? date => date.slice(5) : undefined;
+  const chartData = values.map((value, index) => ({ name: hasDates ? dates[index] : String(index + 1), value }));
   const usedLength = normalization.usedLength ?? '—';
   const targetYear = normalization.targetYear ?? job?.projection?.year;
   const flow = [
@@ -92,16 +97,18 @@ export default function NormalizationPanel({ job, apiBase = API_BASE, model = 'L
       {error && <div className="error-banner">{error}</div>}
 
       {chartData.length ? (
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={chartData} margin={{ top: 14, right: 16, bottom: 22, left: 8 }}>
+        <ResponsiveContainer width="100%" height={hasDates ? 242 : 220}>
+          <LineChart data={chartData} margin={{ top: 14, right: hasDates ? 44 : 16, bottom: 22, left: 8 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis
-              dataKey="index"
+              dataKey="name"
               minTickGap={24}
+              interval="preserveStartEnd"
+              tickFormatter={tickFormatter}
               fontSize={12}
               height={60}
               tickMargin={8}
-              label={{ value: 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }}
+              label={{ value: hasDates ? 'Input date (month–day)' : 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }}
             />
             <YAxis
               width={60}
@@ -110,7 +117,7 @@ export default function NormalizationPanel({ job, apiBase = API_BASE, model = 'L
               label={{ value: 'Normalized CIO', angle: -90, position: 'insideLeft', offset: 16, textAnchor: 'middle', fontSize: 12 }}
             />
             <Tooltip
-              labelFormatter={value => `Time step ${value}`}
+              labelFormatter={hasDates ? undefined : value => `Time step ${value}`}
               formatter={value => [Number(value).toFixed(4), 'Normalized CIO']}
             />
             <Line
@@ -120,7 +127,10 @@ export default function NormalizationPanel({ job, apiBase = API_BASE, model = 'L
               dot={false}
               strokeWidth={1.5}
               name={`${model} input`}
+              isAnimationActive={false}
             />
+            {hasDates && <Brush className="date-range-brush" dataKey="name" tickFormatter={tickFormatter} alwaysShowText
+              height={22} travellerWidth={8} stroke="#47838b" />}
           </LineChart>
         </ResponsiveContainer>
       ) : (

@@ -1619,6 +1619,8 @@ input, button, select { font: inherit; }
 .recharts-brush-texts text { font-size: 11px; }
 .recharts-brush-texts text:first-child { text-anchor: start; transform: translateX(14px); }
 .recharts-brush-texts text:last-child { text-anchor: end; transform: translateX(-14px); }
+.date-range-brush .recharts-brush-texts text:first-child { text-anchor: end; transform: none; }
+.date-range-brush .recharts-brush-texts text:last-child { text-anchor: start; transform: none; }
 
 .eastasia-u850-map { max-width: 720px; margin: 0 auto; }
 .coordinate-map-lon-tick:first-child { transform: none; }

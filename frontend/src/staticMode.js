@@ -229,7 +229,7 @@ async function readJson(manifest, path) {
 // enough.  Keeping only the newest entry bounds memory (one case's arrays are
 // ~80 MB decoded) while still serving the per-frame and per-grid-point bursts.
 let arraysSlot = null;
-const regionDatesSlot = {};
+const rainfallDatesSlot = {};
 let projectionSlot = null;
 let weightsPromise = null;
 const POOL_CACHE_LIMIT = 3;
@@ -259,22 +259,29 @@ function loadArrays(manifest, caseId, entry) {
   });
 }
 
-/** The CIO projection weights — a float64 grid shared by every case. */
+function loadRainfallDates(manifest, id, entry) {
+  return cached(rainfallDatesSlot, id, async () => {
+    const { dates } = await readJson(manifest, entry.files.datasetFocus);
+    if (dates?.length !== entry.steps) throw new Error('Rainfall dates do not match the case window.');
+    return dates;
+  });
+}
+
 export async function loadRainfallRegion(year, lead, bounds) {
   const manifest = await loadManifest();
   const id = caseKey(year, lead);
   const entry = manifest.cases[id];
   if (!entry?.full) throw new Error(NOT_INCLUDED);
-  const [arrays, { dates }] = await Promise.all([
+  const [arrays, dates] = await Promise.all([
     loadArrays(manifest, id, entry),
-    cached(regionDatesSlot, id, () => readJson(manifest, entry.files.datasetFocus)),
+    loadRainfallDates(manifest, id, entry),
   ]);
-  if (dates?.length !== arrays.steps) throw new Error('Rainfall dates do not match the case window.');
   const start = performance.now();
   const series = aggregateRainfallRegion(arrays, bounds);
   return { ...series, dates, aggregationMs: performance.now() - start };
 }
 
+/** The CIO projection weights — a float64 grid shared by every case. */
 function loadWeights(manifest) {
   if (!weightsPromise) {
     weightsPromise = readBinary(manifest, manifest.shared.weights)
@@ -345,10 +352,11 @@ export async function resolveApi(parsed) {
     const id = caseKey(query.get('year'), query.get('lead'));
     const entry = manifest.cases[id];
     if (!entry) return missing(NOT_INCLUDED);
-    const arrays = await loadArrays(manifest, id, entry);
-    return jsonResponse(buildGridResponse(
-      arrays, Number(query.get('i')), Number(query.get('j')),
-    ));
+    const [arrays, dates] = await Promise.all([
+      loadArrays(manifest, id, entry),
+      loadRainfallDates(manifest, id, entry),
+    ]);
+    return jsonResponse({ ...buildGridResponse(arrays, Number(query.get('i')), Number(query.get('j'))), dates });
   }
 
   if (path === '/api/regional-model-series') {

@@ -39,10 +39,11 @@ function CustomLegend() {
 }
 
 export default function TimeSeriesChart({ data, gridLabel }) {
-  const { real, pred } = data;
+  const { real, pred, dates } = data;
+  const hasDates = dates?.length === real.length;
+  const tickFormatter = hasDates ? date => date.slice(5) : undefined;
   const chartData = real.map((v, i) => ({
-    day: i + 1,
-    date: data.dates?.[i],
+    name: hasDates ? dates[i] : String(i + 1),
     real: v,
     pred: pred[i],
   }));
@@ -59,15 +60,17 @@ export default function TimeSeriesChart({ data, gridLabel }) {
       </h3>
       <p className="metric-note">Pearson r = {Number.isFinite(r) ? r.toFixed(3) : 'Undefined'}</p>
       <ResponsiveContainer width="100%" height={280}>
-        <LineChart data={chartData} margin={{ top: 14, bottom: 20, left: 12, right: 20 }}>
+        <LineChart data={chartData} margin={{ top: 14, bottom: 20, left: 12, right: hasDates ? 44 : 20 }}>
           <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="day" height={60} tickMargin={8} label={{ value: 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }} fontSize={11} />
+          <XAxis dataKey="name" height={60} tickMargin={8} minTickGap={24} interval="preserveStartEnd" tickFormatter={tickFormatter}
+            label={{ value: hasDates ? 'Target date (month–day)' : 'Time step', position: 'insideBottom', offset: 18, fontSize: 12 }} fontSize={11} />
           <YAxis width={64} label={{ value: 'Rainfall anomaly (mm/day)', angle: -90, position: 'insideLeft', offset: 16, textAnchor: 'middle', fontSize: 12 }} fontSize={11} />
-          <Tooltip labelFormatter={(day, entries) => entries?.[0]?.payload?.date ?? day} />
+          <Tooltip />
           <Legend content={<CustomLegend />} />
-          <Line type="monotone" dataKey="real" stroke={COLORS.real} name="Observation" dot={false} strokeWidth={2} />
-          <Line type="monotone" dataKey="pred" stroke={COLORS.pred} name="Prediction" dot={false} strokeWidth={2} strokeDasharray="4 2" />
-          <Brush dataKey="day" height={22} travellerWidth={8} stroke="#47838b" />
+          <Line type="monotone" dataKey="real" stroke={COLORS.real} name="Observation" dot={false} strokeWidth={2} isAnimationActive={false} />
+          <Line type="monotone" dataKey="pred" stroke={COLORS.pred} name="Prediction" dot={false} strokeWidth={2} strokeDasharray="4 2" isAnimationActive={false} />
+          <Brush className={hasDates ? 'date-range-brush' : undefined} dataKey="name" tickFormatter={tickFormatter} alwaysShowText={hasDates}
+            height={22} travellerWidth={8} stroke="#47838b" />
         </LineChart>
       </ResponsiveContainer>
     </div>
