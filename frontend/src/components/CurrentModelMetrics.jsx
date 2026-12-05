@@ -38,7 +38,7 @@ export default function CurrentModelMetrics({ year, lead, region, apiBase = '' }
   }, [apiBase, year, leadNumber, region, requestKey]);
 
   return <section className="current-model-metrics" aria-label="Current selection model metrics" aria-busy={!current}>
-    <h4 className="current-model-metrics-heading">Current selection · {year} · {leadNumber}-day lead</h4>
+    <h4 className="current-model-metrics-heading">Current selection · {year} · lead = {leadNumber}</h4>
     {!current && <p className="current-model-metrics-status" role="status">Loading comparison metrics…</p>}
     {current?.error && <p className="current-model-metrics-status" role="status">Comparison metrics unavailable. {current.error}</p>}
     {current?.data && <>

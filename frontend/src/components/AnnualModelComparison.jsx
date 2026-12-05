@@ -87,7 +87,7 @@ export default function AnnualModelComparison({ year, lead, apiBase = '', select
   const [hidden, setHidden] = useState([]);
   const regions = useMemo(() => aggregateAnnualComparison(comparisonData, 1, end), [end]);
   const region = regions.find(item => item.id === selectedRegion);
-  const label = end === 1 ? '1-day lead' : `1–${end}-day mean`;
+  const label = end === 1 ? 'lead = 1' : `Mean over leads 1–${end}`;
   const toggle = method => setHidden(current => current.includes(method)
     ? current.filter(item => item !== method) : [...current, method]);
 
@@ -105,7 +105,7 @@ export default function AnnualModelComparison({ year, lead, apiBase = '', select
       </label>
       <label>Lead-time average
         <StyledSelect variant="light" ariaLabel="Comparison lead-time window" value={end} onChange={event => setEnd(Number(event.target.value))}>
-          {comparisonData.configurations.map(pre => <option key={pre} value={pre}>{pre === 1 ? '1 day' : `1–${pre} days`}</option>)}
+          {comparisonData.configurations.map(pre => <option key={pre} value={pre}>{pre === 1 ? '1' : `1–${pre}`}</option>)}
         </StyledSelect>
       </label>
     </div>
